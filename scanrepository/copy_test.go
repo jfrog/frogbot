@@ -84,3 +84,15 @@ func TestSwitchToTempWorkingDirPreservesTrackedSymlink(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, git.Unmodified, status.File("docs/index.md").Worktree)
 }
+
+func TestCopyRepositorySkipsDestinationInsideSource(t *testing.T) {
+	source := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(source, "README.md"), []byte("README"), 0644))
+	destination := filepath.Join(source, "tmp", "copy")
+	require.NoError(t, os.MkdirAll(destination, 0755))
+
+	require.NoError(t, copyRepository(source, destination))
+
+	require.FileExists(t, filepath.Join(destination, "README.md"))
+	require.NoDirExists(t, filepath.Join(destination, "tmp", "copy"))
+}
