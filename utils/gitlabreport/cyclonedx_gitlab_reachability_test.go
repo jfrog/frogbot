@@ -109,3 +109,29 @@ func TestWalkComponentTree_usesGroupPrefixedNameMatch(t *testing.T) {
 	assert.Equal(t, "pom.xml", props[gitlabDependencyScanningInputFilePath])
 	assert.Equal(t, gitlabReachabilityNotFound, props[gitlabDependencyScanningReachability])
 }
+
+func TestWalkComponentTree_usesSlashNamespacedGroupMatch(t *testing.T) {
+	depInfo := map[string]*depReachInfo{
+		dependencyReachabilityKey("@babel/traverse", "7.23.0"): {
+			rank:      reachInUse,
+			inputFile: "package-lock.json",
+		},
+	}
+	c := &cyclonedx.Component{
+		Type:       cyclonedx.ComponentTypeLibrary,
+		Group:      "@babel",
+		Name:       "traverse",
+		Version:    "7.23.0",
+		PackageURL: "pkg:npm/%40babel/traverse@7.23.0",
+	}
+
+	walkComponentTree(c, depInfo)
+
+	require.NotNil(t, c.Properties)
+	props := map[string]string{}
+	for _, p := range *c.Properties {
+		props[p.Name] = p.Value
+	}
+	assert.Equal(t, "package-lock.json", props[gitlabDependencyScanningInputFilePath])
+	assert.Equal(t, gitlabReachabilityInUse, props[gitlabDependencyScanningReachability])
+}

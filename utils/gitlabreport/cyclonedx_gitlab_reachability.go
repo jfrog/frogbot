@@ -216,7 +216,10 @@ func componentDependencyMatchKeys(c *cyclonedx.Component) []string {
 	}
 	var keys []string
 	if g := strings.TrimSpace(c.Group); g != "" {
-		keys = append(keys, dependencyReachabilityKey(g+":"+name, ver))
+		keys = append(keys,
+			dependencyReachabilityKey(g+":"+name, ver),
+			dependencyReachabilityKey(g+"/"+name, ver),
+		)
 	}
 	keys = append(keys, dependencyReachabilityKey(name, ver))
 	return keys
