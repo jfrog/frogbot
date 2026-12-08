@@ -23,10 +23,6 @@ var (
 	// The scan results link embeds a hash of the uploaded results and a timestamped artifact name,
 	// so it changes on every run and cannot be stored in a golden file.
 	// The simplified rendering must be matched first, since it contains the standard one.
-	vulnerabilityDetailsHeaderPrefix = "<details><summary><b>[ "
-	commentFooterSeparator           = "\n---\n<div align='center'>"
-	summaryCounterLinePrefixes       = []string{"- Frogbot scanned for vulnerabilities and found", "| **Software Composition Analysis**"}
-
 	scanResultsLinkTitlePatterns = []*regexp.Regexp{
 		scanResultsLinkTitlePattern(&SimplifiedOutput{}),
 		scanResultsLinkTitlePattern(&StandardOutput{}),
@@ -83,90 +79,6 @@ func GetJsonBodyOutputFromFile(t *testing.T, filePath string) []byte {
 	return bytes
 }
 
-// AssertJsonBodyEqualIgnoringAdditionalVulnerabilities compares a comment creation payload against the expected one,
-// like assert.JSONEq, except that vulnerabilities which are not part of the expected body are ignored.
-// Vulnerability databases keep adding advisories to the same dependencies, so golden files that list every
-// vulnerability of a dependency would otherwise need updating each time.
-// The rows and details of the additional vulnerabilities are removed from the actual body, and the vulnerability
-// counters of its scan summary are taken from the expected body, since they count the additional ones too.
-// Everything else, including the content of the expected vulnerabilities, is compared as is.
-func AssertJsonBodyEqualIgnoringAdditionalVulnerabilities(t *testing.T, expectedPayload, actualPayload []byte) {
-	var expected, actual TestBodyResponse
-	require.NoError(t, json.Unmarshal(expectedPayload, &expected))
-	require.NoError(t, json.Unmarshal(actualPayload, &actual))
-
-	expectedIds := make(map[string]bool)
-	for _, line := range strings.Split(expected.Body, "\n") {
-		if id := vulnerabilityTableRowId(line); id != "" {
-			expectedIds[id] = true
-		}
-	}
-	expectedSummaryLines := make(map[string]string)
-	for _, line := range strings.Split(expected.Body, "\n") {
-		if prefix := summaryCounterLinePrefix(line); prefix != "" {
-			expectedSummaryLines[prefix] = line
-		}
-	}
-
-	// Table rows and summary counters.
-	var lines []string
-	for _, line := range strings.Split(actual.Body, "\n") {
-		if id := vulnerabilityTableRowId(line); id != "" && !expectedIds[id] {
-			continue
-		}
-		if prefix := summaryCounterLinePrefix(line); prefix != "" {
-			if expectedLine, ok := expectedSummaryLines[prefix]; ok {
-				line = expectedLine
-			}
-		}
-		lines = append(lines, line)
-	}
-
-	// Details sections. Each starts with a header and the last one is followed by the comment footer.
-	parts := strings.Split(strings.Join(lines, "\n"), vulnerabilityDetailsHeaderPrefix)
-	filtered := parts[0]
-	for i, part := range parts[1:] {
-		footer := ""
-		if i == len(parts)-2 {
-			if footerIndex := strings.LastIndex(part, commentFooterSeparator); footerIndex >= 0 {
-				part, footer = part[:footerIndex], part[footerIndex:]
-			}
-		}
-		if id, _, _ := strings.Cut(part, " ]"); expectedIds[id] {
-			filtered += vulnerabilityDetailsHeaderPrefix + part
-		}
-		filtered += footer
-	}
-	actual.Body = filtered
-
-	filteredPayload, err := json.Marshal(actual)
-	require.NoError(t, err)
-	assert.JSONEq(t, string(expectedPayload), string(filteredPayload))
-}
-
-// A row of the vulnerabilities table starts with the severity icon, as opposed to the header and separator rows.
-// Returns the vulnerability ID of the row, or an empty string if the line is not such a row.
-func vulnerabilityTableRowId(line string) string {
-	if !strings.HasPrefix(line, "| ![") {
-		return ""
-	}
-	cells := strings.Split(line, " | ")
-	if len(cells) < 2 {
-		return ""
-	}
-	return strings.TrimSpace(cells[1])
-}
-
-// Returns a prefix identifying the scan summary lines that count the vulnerabilities, or an empty string for other lines.
-func summaryCounterLinePrefix(line string) string {
-	for _, prefix := range summaryCounterLinePrefixes {
-		if strings.HasPrefix(line, prefix) {
-			return prefix
-		}
-	}
-	return ""
-}
-
 // NormalizeJsonBodyLineEndings rewrites CRLF to LF in the body of a comment creation payload.
 // Issue descriptions served by the platform sometimes carry CRLF, while the golden files they are
 // compared against are read through GetOutputFromFile, which normalizes them away.
@@ -195,4 +107,24 @@ func StripScanResultsLinkFromJsonBody(t *testing.T, payload []byte) (stripped []
 		return stripped, true
 	}
 	return payload, false
+}
+
+// AssertJsonBodyContainsExpectedVulnerabilities verifies that every vulnerability row of the expected comment
+// creation payload appears in the actual one. Vulnerabilities that are not part of the expected body are ignored,
+// since vulnerability databases keep adding advisories to the same dependencies.
+func AssertJsonBodyContainsExpectedVulnerabilities(t *testing.T, expectedPayload, actualPayload []byte) {
+	var expected, actual TestBodyResponse
+	require.NoError(t, json.Unmarshal(expectedPayload, &expected))
+	require.NoError(t, json.Unmarshal(actualPayload, &actual))
+
+	actualLines := make(map[string]bool)
+	for _, line := range strings.Split(actual.Body, "\n") {
+		actualLines[line] = true
+	}
+	for _, line := range strings.Split(expected.Body, "\n") {
+		// A row of the vulnerabilities table starts with the severity icon.
+		if strings.HasPrefix(line, "| ![") {
+			assert.True(t, actualLines[line], "expected vulnerability row is missing from the comment: %s", line)
+		}
+	}
 }

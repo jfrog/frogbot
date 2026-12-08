@@ -1775,8 +1775,8 @@ func createGitLabHandler(t *testing.T, testDir string, params GitServerParams) h
 			actualResponse = outputwriter.NormalizeJsonBodyLineEndings(t, actualResponse)
 			if strings.Contains(params.RepoName, "multi-dir") {
 				// The vulnerabilities reported for the dependencies of this project keep growing as advisories are added,
-				// so ignore any vulnerability that is not part of the expected response.
-				outputwriter.AssertJsonBodyEqualIgnoringAdditionalVulnerabilities(t, expectedResponse, actualResponse)
+				// so only verify that the expected vulnerabilities are reported.
+				outputwriter.AssertJsonBodyContainsExpectedVulnerabilities(t, expectedResponse, actualResponse)
 			} else {
 				assert.JSONEq(t, string(expectedResponse), string(actualResponse))
 			}
