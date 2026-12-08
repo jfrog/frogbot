@@ -109,8 +109,14 @@ func StripScanResultsLinkFromJsonBody(t *testing.T, payload []byte) (stripped []
 	return payload, false
 }
 
-// AssertJsonBodyContainsExpectedVulnerabilities verifies that every vulnerability row of the expected comment
-// creation payload appears in the actual one. Vulnerabilities that are not part of the expected body are ignored,
+const (
+	vulnerabilityDetailsHeaderPrefix = "<details><summary><b>[ "
+	commentFooterSeparator           = "\n---\n<div align='center'>"
+)
+
+// AssertJsonBodyContainsExpectedVulnerabilities verifies that every vulnerability row and every vulnerability details
+// section (CVSS, fix versions, etc.) of the expected comment creation payload appears as is in the actual one.
+// Vulnerabilities that are not part of the expected body, and the scan summary counters they affect, are ignored,
 // since vulnerability databases keep adding advisories to the same dependencies.
 func AssertJsonBodyContainsExpectedVulnerabilities(t *testing.T, expectedPayload, actualPayload []byte) {
 	var expected, actual TestBodyResponse
@@ -126,5 +132,16 @@ func AssertJsonBodyContainsExpectedVulnerabilities(t *testing.T, expectedPayload
 		if strings.HasPrefix(line, "| ![") {
 			assert.True(t, actualLines[line], "expected vulnerability row is missing from the comment: %s", line)
 		}
+	}
+
+	// Each details section starts with a header, and the last one is followed by the comment footer.
+	expectedBody := expected.Body
+	if footerIndex := strings.LastIndex(expectedBody, commentFooterSeparator); footerIndex >= 0 {
+		expectedBody = expectedBody[:footerIndex]
+	}
+	sections := strings.Split(expectedBody, vulnerabilityDetailsHeaderPrefix)
+	for _, section := range sections[1:] {
+		section = vulnerabilityDetailsHeaderPrefix + strings.TrimSpace(section)
+		assert.Contains(t, actual.Body, section, "expected vulnerability details are missing or different in the comment")
 	}
 }
