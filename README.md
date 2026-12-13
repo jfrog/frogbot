@@ -6,6 +6,8 @@
 
 [![Scanned by Frogbot](https://raw.github.com/jfrog/frogbot/main/images/frogbot-badge.svg)](https://jfrog.com/help/r/jfrog-security-user-guide/shift-left-on-security/frogbot)
 
+
+
 | Branch | Status |
 |:------:|:------:|
 | main | [![Build status](https://github.com/jfrog/frogbot/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/jfrog/frogbot/actions/workflows/test.yml?branch=main)  [![GitHub Action Test](https://github.com/jfrog/frogbot/actions/workflows/action-test.yml/badge.svg?branch=main)](https://github.com/jfrog/frogbot/actions/workflows/action-test.yml?branch=main) |
