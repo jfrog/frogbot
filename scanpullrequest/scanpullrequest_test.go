@@ -1773,7 +1773,13 @@ func createGitLabHandler(t *testing.T, testDir string, params GitServerParams) h
 			// server cannot provide, so its presence is asserted by the outputwriter unit tests instead.
 			actualResponse, _ := outputwriter.StripScanResultsLinkFromJsonBody(t, buf.Bytes())
 			actualResponse = outputwriter.NormalizeJsonBodyLineEndings(t, actualResponse)
-			assert.JSONEq(t, string(expectedResponse), string(actualResponse))
+			if strings.Contains(params.RepoName, "multi-dir") {
+				// The vulnerabilities reported for the dependencies of this project keep growing as advisories are added,
+				// so only verify that the expected vulnerabilities are reported.
+				outputwriter.AssertJsonBodyContainsExpectedVulnerabilities(t, expectedResponse, actualResponse)
+			} else {
+				assert.JSONEq(t, string(expectedResponse), string(actualResponse))
+			}
 
 			w.WriteHeader(http.StatusOK)
 			_, err = w.Write([]byte("{}"))
