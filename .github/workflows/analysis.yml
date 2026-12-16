@@ -57,5 +57,4 @@ jobs:
         with:
           ignore_paths:
             .husky
-            action/.husky
             *test*
