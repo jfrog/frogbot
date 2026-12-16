@@ -136,6 +136,6 @@ require (
 
 // replace github.com/jfrog/build-info-go => github.com/jfrog/build-info-go dev
 
-// replace github.com/jfrog/jfrog-client-go => github.com/jfrog/jfrog-client-go master
+replace github.com/jfrog/jfrog-client-go => ../jfrog-client-go-auto-pr-outcome
 
 // replace github.com/jfrog/froggit-go => github.com/jfrog/froggit-go master
