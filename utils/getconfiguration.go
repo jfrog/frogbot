@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -22,6 +23,8 @@ import (
 	coreconfig "github.com/jfrog/jfrog-cli-core/v2/utils/config"
 	"github.com/jfrog/jfrog-client-go/utils/log"
 )
+
+var commitShaPattern = regexp.MustCompile(`^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$`)
 
 const configProfileV3MinXrayVersion = "3.117.0" // TODO switch to real the Xray version when available
 
@@ -73,6 +76,7 @@ type Git struct {
 	RepoName                     string
 	Branches                     []string
 	PullRequestDetails           vcsclient.PullRequestInfo
+	PullRequestHeadSha           string
 	RepositoryCloneUrl           string
 	UploadSbomToVcs              *bool
 	UploadPrSecurityResultsToVcs bool
@@ -98,6 +102,7 @@ func (g *Git) setDefaultsIfNeeded(gitParamsFromEnv *Git, commandName string) (er
 	g.GitProvider = gitParamsFromEnv.GitProvider
 	g.VcsInfo = gitParamsFromEnv.VcsInfo
 	g.PullRequestDetails = gitParamsFromEnv.PullRequestDetails
+	g.PullRequestHeadSha = gitParamsFromEnv.PullRequestHeadSha
 	g.RepoName = gitParamsFromEnv.RepoName
 	g.GitlabScanResultsOutputDir = gitParamsFromEnv.GitlabScanResultsOutputDir
 	g.Workspace = gitParamsFromEnv.Workspace
@@ -448,6 +453,9 @@ func extractGitParamsFromEnvs() (*Git, error) {
 			return nil, fmt.Errorf("failed parsing %s environment variable as a number. The received environment is : %s", GitPullRequestIDEnv, envPrId)
 		}
 		gitEnvParams.PullRequestDetails = vcsclient.PullRequestInfo{ID: int64(convertedPrId)}
+	}
+	if gitEnvParams.PullRequestHeadSha = getTrimmedEnv(GitPullRequestHeadShaEnv); gitEnvParams.PullRequestHeadSha != "" && !commitShaPattern.MatchString(gitEnvParams.PullRequestHeadSha) {
+		return nil, fmt.Errorf("%s environment variable must be a full commit SHA, received: %s", GitPullRequestHeadShaEnv, gitEnvParams.PullRequestHeadSha)
 	}
 
 	gitEnvParams.GitlabScanResultsOutputDir = getTrimmedEnv(GitlabScanResultsOutputDirEnv)

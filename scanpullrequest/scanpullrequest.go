@@ -216,6 +216,15 @@ func verifyWorkflowContainsFrogbotEnvironment(client vcsclient.VcsClient) error 
 	return nil
 }
 
+// The source is downloaded by the commit SHA the run was triggered for, so code pushed to the branch after the run was approved is never scanned or executed
+func getSourceRef(repoConfig *utils.Repository) string {
+	if sha := repoConfig.Params.Git.PullRequestHeadSha; sha != "" {
+		return sha
+	}
+	log.Warn(fmt.Sprintf("%s is not set. The pull request source branch will be downloaded by its name and not pinned to the commit that triggered the scan", utils.GitPullRequestHeadShaEnv))
+	return repoConfig.Params.Git.PullRequestDetails.Source.Name
+}
+
 func downloadSourceAndTarget(repoConfig *utils.Repository, scanDetails *utils.ScanDetails) (sourceBranchWd, targetBranchWd string, cleanup func() error, err error) {
 	cleanupSource := func() error { return nil }
 	cleanupTarget := func() error { return nil }
@@ -225,7 +234,7 @@ func downloadSourceAndTarget(repoConfig *utils.Repository, scanDetails *utils.Sc
 	if sourceBranchWd, cleanupSource, err = utils.DownloadRepoToTempDir(scanDetails.Client(),
 		scanDetails.PullRequestDetails.Source.Owner,
 		scanDetails.PullRequestDetails.Source.Repository,
-		scanDetails.PullRequestDetails.Source.Name,
+		getSourceRef(repoConfig),
 	); err != nil {
 		err = fmt.Errorf("failed to download source branch code. Error: %s", err.Error())
 		return

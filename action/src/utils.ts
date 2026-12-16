@@ -68,6 +68,10 @@ export class Utils {
             core.exportVariable('JF_GIT_REPO', owner.substring(owner.indexOf('/') + 1));
         }
         core.exportVariable('JF_GIT_PULL_REQUEST_ID', githubContext.issue.number);
+        const headSha: string | undefined = githubContext.payload.pull_request?.head?.sha;
+        if (headSha) {
+            core.exportVariable('JF_GIT_PULL_REQUEST_HEAD_SHA', headSha);
+        }
 
         if (!process.env.JF_GIT_TOKEN) {
             const gitToken: string | undefined = process.env.GITHUB_TOKEN;

@@ -589,3 +589,31 @@ func TestCreateFrogbotDetailsReleasesRepo(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractGitParamsFromEnvs_PullRequestHeadSha(t *testing.T) {
+	defer func() {
+		assert.NoError(t, SanitizeEnv())
+	}()
+	SetEnvAndAssert(t, map[string]string{
+		GitRepoEnv:      "frogbot",
+		GitProvider:     "github",
+		GitRepoOwnerEnv: "jfrog",
+		GitTokenEnv:     "token123",
+	})
+
+	gitParams, err := extractGitParamsFromEnvs()
+	assert.NoError(t, err)
+	assert.Empty(t, gitParams.PullRequestHeadSha)
+
+	const headSha = "0123456789abcdef0123456789abcdef01234567"
+	SetEnvAndAssert(t, map[string]string{GitPullRequestHeadShaEnv: " " + headSha + " "})
+	gitParams, err = extractGitParamsFromEnvs()
+	assert.NoError(t, err)
+	assert.Equal(t, headSha, gitParams.PullRequestHeadSha)
+
+	for _, invalid := range []string{"fork-branch", "abc123", "--upload-pack=evil"} {
+		SetEnvAndAssert(t, map[string]string{GitPullRequestHeadShaEnv: invalid})
+		_, err = extractGitParamsFromEnvs()
+		assert.ErrorContains(t, err, GitPullRequestHeadShaEnv)
+	}
+}

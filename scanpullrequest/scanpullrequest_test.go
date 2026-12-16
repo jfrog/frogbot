@@ -1854,3 +1854,48 @@ func createSecurityCommandResultsForTest(targetLocation string, targetName strin
 
 	return result
 }
+
+func TestGetSourceRef(t *testing.T) {
+	const headSha = "0123456789abcdef0123456789abcdef01234567"
+	testCases := []struct {
+		name        string
+		headSha     string
+		expectedRef string
+	}{
+		{name: "Pinned to head SHA", headSha: headSha, expectedRef: headSha},
+		{name: "Falls back to branch name", headSha: "", expectedRef: "fork-branch"},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			repository := &utils.Repository{
+				Params: utils.Params{
+					Git: utils.Git{
+						PullRequestHeadSha: testCase.headSha,
+						PullRequestDetails: vcsclient.PullRequestInfo{Source: vcsclient.BranchInfo{Name: "fork-branch"}},
+					},
+				},
+			}
+			assert.Equal(t, testCase.expectedRef, getSourceRef(repository))
+		})
+	}
+}
+
+func TestDownloadSourceAndTargetUsesPinnedHeadSha(t *testing.T) {
+	const headSha = "0123456789abcdef0123456789abcdef01234567"
+	client := CreateMockVcsClient(t)
+	client.EXPECT().DownloadRepository(gomock.Any(), "fork-owner", "fork-repo", headSha, gomock.Any()).Return(nil)
+	client.EXPECT().DownloadRepository(gomock.Any(), "owner", "repo", "main", gomock.Any()).Return(nil)
+
+	pullRequestDetails := vcsclient.PullRequestInfo{
+		Source: vcsclient.BranchInfo{Owner: "fork-owner", Repository: "fork-repo", Name: "fork-branch"},
+		Target: vcsclient.BranchInfo{Owner: "owner", Repository: "repo", Name: "main"},
+	}
+	repository := &utils.Repository{
+		Params: utils.Params{Git: utils.Git{PullRequestHeadSha: headSha, PullRequestDetails: pullRequestDetails}},
+	}
+	scanDetails := utils.NewScanDetails(client, &repository.Server, &repository.Params.Git)
+
+	_, _, cleanup, err := downloadSourceAndTarget(repository, scanDetails)
+	assert.NoError(t, err)
+	assert.NoError(t, cleanup())
+}

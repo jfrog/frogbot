@@ -47,6 +47,7 @@ const (
 	GitTokenEnv                   = "JF_GIT_TOKEN"
 	GitBaseBranchEnv              = "JF_GIT_BASE_BRANCH"
 	GitPullRequestIDEnv           = "JF_GIT_PULL_REQUEST_ID"
+	GitPullRequestHeadShaEnv      = "JF_GIT_PULL_REQUEST_HEAD_SHA"
 	GitApiEndpointEnv             = "JF_GIT_API_ENDPOINT"
 	GitlabScanResultsOutputDirEnv = "JF_SCAN_RESULTS_OUTPUT_DIR"
 	GitWorkspaceEnv               = "JF_GIT_WORKSPACE"

@@ -2,6 +2,7 @@ import os from 'os';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { cacheFile, downloadTool, find } from '@actions/tool-cache';
+import { context as githubContext } from '@actions/github';
 import { verifyDownloadedFile } from '../src/checksum';
 import { Utils } from '../src/utils';
 
@@ -147,6 +148,38 @@ describe('Frogbot Action Tests', () => {
         await Utils.setFrogbotEnv();
         expect(process.env['JF_GIT_PROVIDER']).toBe('github');
         expect(process.env['JF_GIT_OWNER']).toBe('jfrog');
+    });
+
+    describe('Pull request head SHA', () => {
+        const headSha: string = '0123456789abcdef0123456789abcdef01234567';
+        const originalPayload = githubContext.payload;
+
+        beforeEach(() => {
+            process.env['GITHUB_REPOSITORY_OWNER'] = 'jfrog';
+            process.env['GITHUB_REPOSITORY'] = 'jfrog/frogbot';
+            process.env['GITHUB_TOKEN'] = 'ghp_test_token';
+        });
+
+        afterEach(() => {
+            githubContext.payload = originalPayload;
+            delete process.env.JF_GIT_PULL_REQUEST_HEAD_SHA;
+            delete process.env.JF_GIT_TOKEN;
+            delete process.env.GITHUB_TOKEN;
+            delete process.env.GITHUB_REPOSITORY_OWNER;
+            delete process.env.GITHUB_REPOSITORY;
+        });
+
+        it('Should export the pull request head SHA from the event payload', async () => {
+            githubContext.payload = { pull_request: { number: 7, head: { sha: headSha } } };
+            await Utils.setFrogbotEnv();
+            expect(process.env['JF_GIT_PULL_REQUEST_HEAD_SHA']).toBe(headSha);
+        });
+
+        it('Should not export a head SHA when the event has no pull request', async () => {
+            githubContext.payload = {};
+            await Utils.setFrogbotEnv();
+            expect(process.env['JF_GIT_PULL_REQUEST_HEAD_SHA']).toBeUndefined();
+        });
     });
 
     describe('Auto-detect Git token', () => {
