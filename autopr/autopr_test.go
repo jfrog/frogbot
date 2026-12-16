@@ -565,3 +565,35 @@ func TestSendOutcomeToXray(t *testing.T) {
 		})
 	}
 }
+
+func TestRun_MissingInputsReportFailedOutcomeOnlyWhenTheEventCanBeMatched(t *testing.T) {
+	tests := []struct {
+		name         string
+		component    string
+		affected     string
+		fixVersion   string
+		wantReported bool
+	}{
+		{name: "missing affected version", component: "example", fixVersion: "1.0.1", wantReported: true},
+		{name: "missing component", affected: "1.0.0", fixVersion: "1.0.1"},
+		{name: "missing fix version", component: "example", affected: "1.0.0"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(componentNameEnv, tc.component)
+			t.Setenv(affectedVersionEnv, tc.affected)
+			t.Setenv(fixVersionEnv, tc.fixVersion)
+			recorder := &outcomeRecorder{}
+			cmd := &AutoPrCmd{sendOutcome: recorder.send}
+
+			require.ErrorContains(t, cmd.Run(testAutoPrRepository(), nil), "missing required environment variable")
+			if !tc.wantReported {
+				assert.Empty(t, recorder.outcomes)
+				return
+			}
+			require.Len(t, recorder.outcomes, 1)
+			assert.Equal(t, xrayservices.AutoPrOutcomeFailed, recorder.outcomes[0].Outcome)
+			assert.Contains(t, recorder.outcomes[0].Reason, affectedVersionEnv)
+		})
+	}
+}

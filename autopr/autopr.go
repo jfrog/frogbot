@@ -83,14 +83,17 @@ func (a *AutoPrCmd) Run(repository utils.Repository, client vcsclient.VcsClient)
 		fixVersion:      os.Getenv(fixVersionEnv),
 		baseBranch:      repository.Params.Git.Branches[0],
 	}
+	report := func(runErr error) { a.reportOutcome(repository, run, runErr) }
 	if err := validateInputs(run.componentName, run.affectedVersion, run.fixVersion); err != nil {
+		if run.componentName != "" && run.fixVersion != "" {
+			report(err)
+		}
 		return err
 	}
 	log.Info(fmt.Sprintf("Starting auto-pr for component '%s' (%s → %s) in %s/%s",
 		run.componentName, run.affectedVersion, run.fixVersion,
 		repository.Params.Git.RepoOwner, repository.Params.Git.RepoName))
 
-	report := func(runErr error) { a.reportOutcome(repository, run, runErr) }
 	gitManager, err := a.initializeGitManager(repository)
 	if err != nil {
 		report(err)
