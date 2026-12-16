@@ -9,10 +9,12 @@ import (
 	"strings"
 
 	"github.com/jfrog/froggit-go/vcsclient"
+	"github.com/jfrog/jfrog-cli-core/v2/utils/xray"
 	securitypkgupdaters "github.com/jfrog/jfrog-cli-security/remediation/sca/packageupdaters"
 	"github.com/jfrog/jfrog-cli-security/utils/formats"
 	"github.com/jfrog/jfrog-cli-security/utils/techutils"
 	"github.com/jfrog/jfrog-client-go/utils/log"
+	xrayservices "github.com/jfrog/jfrog-client-go/xray/services"
 
 	"github.com/jfrog/frogbot/v3/utils"
 	"github.com/jfrog/frogbot/v3/utils/outputwriter"
@@ -58,7 +60,9 @@ type AutoPrCmd struct {
 	newGitManager       func(utils.Repository) (autoPrGitManager, error)
 	findDescriptorPaths func(string, string, string) ([]string, techutils.Technology, bool, error)
 	runUpdater          func(string, string, string, techutils.Technology, bool, []string) error
-	createPullRequest   func(utils.Repository, string, string, string, string, []string) error
+	createPullRequest   func(utils.Repository, string, string, string, string, []string) (string, error)
+	sendOutcome         func(utils.Repository, xrayservices.AutoPrOutcome) error
+	prURL               string
 }
 
 type autoPrRun struct {
@@ -79,7 +83,11 @@ func (a *AutoPrCmd) Run(repository utils.Repository, client vcsclient.VcsClient)
 		fixVersion:      os.Getenv(fixVersionEnv),
 		baseBranch:      repository.Params.Git.Branches[0],
 	}
+	report := func(runErr error) { a.reportOutcome(repository, run, runErr) }
 	if err := validateInputs(run.componentName, run.affectedVersion, run.fixVersion); err != nil {
+		if run.componentName != "" && run.fixVersion != "" {
+			report(err)
+		}
 		return err
 	}
 	log.Info(fmt.Sprintf("Starting auto-pr for component '%s' (%s → %s) in %s/%s",
@@ -88,9 +96,11 @@ func (a *AutoPrCmd) Run(repository utils.Repository, client vcsclient.VcsClient)
 
 	gitManager, err := a.initializeGitManager(repository)
 	if err != nil {
+		report(err)
 		return err
 	}
 	if err = a.prepareRun(&run, gitManager); err != nil {
+		report(err)
 		var unsupported *errUnsupportedTechnology
 		if errors.As(err, &unsupported) {
 			log.Warn(fmt.Sprintf(
@@ -100,7 +110,50 @@ func (a *AutoPrCmd) Run(repository utils.Repository, client vcsclient.VcsClient)
 		}
 		return err
 	}
-	return a.applyFixAndCreatePullRequest(run, repository, client, gitManager)
+	err = a.applyFixAndCreatePullRequest(run, repository, client, gitManager)
+	report(err)
+	return err
+}
+
+func (a *AutoPrCmd) reportOutcome(repository utils.Repository, run autoPrRun, runErr error) {
+	send := a.sendOutcome
+	if send == nil {
+		send = sendOutcomeToXray
+	}
+	if err := send(repository, buildOutcome(repository, run, a.prURL, runErr)); err != nil {
+		log.Warn(fmt.Sprintf("Failed to report the auto-pr outcome to Xray. If your Xray version does not support this API, upgrade Xray to the latest version: %s", err.Error()))
+	}
+}
+
+func buildOutcome(repository utils.Repository, run autoPrRun, prURL string, runErr error) xrayservices.AutoPrOutcome {
+	outcome := xrayservices.AutoPrOutcome{
+		RepoUrl:       repository.Params.Git.RepositoryCloneUrl,
+		Branch:        run.baseBranch,
+		ComponentName: run.componentName,
+		FixVersion:    run.fixVersion,
+	}
+	var skipped *ErrAutoPrSkipped
+	var unsupported *errUnsupportedTechnology
+	switch {
+	case runErr == nil, prURL != "":
+		outcome.Outcome = xrayservices.AutoPrOutcomePrCreated
+		outcome.PrUrl = prURL
+	case errors.As(runErr, &skipped), errors.As(runErr, &unsupported):
+		outcome.Outcome = xrayservices.AutoPrOutcomeSkipped
+		outcome.Reason = runErr.Error()
+	default:
+		outcome.Outcome = xrayservices.AutoPrOutcomeFailed
+		outcome.Reason = runErr.Error()
+	}
+	return outcome
+}
+
+func sendOutcomeToXray(repository utils.Repository, outcome xrayservices.AutoPrOutcome) error {
+	xrayManager, err := xray.CreateXrayServiceManager(&repository.Server, xray.WithScopedProjectKey(repository.Params.JFrogPlatform.JFrogProjectKey))
+	if err != nil {
+		return err
+	}
+	return xrayManager.ReportAutoPrOutcome(outcome)
 }
 
 func (a *AutoPrCmd) initializeGitManager(repository utils.Repository) (autoPrGitManager, error) {
@@ -210,11 +263,14 @@ func (a *AutoPrCmd) applyFixAndCreatePullRequest(run autoPrRun, repository utils
 	prTitle := gitManager.GeneratePullRequestTitle(run.componentName, run.fixVersion)
 	prBody, extraComments := buildPRBody(repository, run.componentName, run.affectedVersion, run.fixVersion, run.tech, run.descriptorPaths)
 	log.Info(fmt.Sprintf("Creating pull request from '%s' to '%s'", run.fixBranchName, run.baseBranch))
-	if a.createPullRequest != nil {
-		if err := a.createPullRequest(repository, run.fixBranchName, run.baseBranch, prTitle, prBody, extraComments); err != nil {
-			return fmt.Errorf("failed to create pull request: %w", err)
+	createPR := a.createPullRequest
+	if createPR == nil {
+		createPR = func(repository utils.Repository, source, target, title, body string, comments []string) (string, error) {
+			return createPullRequestWithComments(client, repository, source, target, title, body, comments)
 		}
-	} else if err := createPullRequestWithComments(client, repository, run.fixBranchName, run.baseBranch, prTitle, prBody, extraComments); err != nil {
+	}
+	var err error
+	if a.prURL, err = createPR(repository, run.fixBranchName, run.baseBranch, prTitle, prBody, extraComments); err != nil {
 		return fmt.Errorf("failed to create pull request: %w", err)
 	}
 	log.Info("Pull request created successfully")
@@ -296,21 +352,21 @@ func buildPRBody(repository utils.Repository, componentName, affectedVersion, fi
 	return description, extraComments
 }
 
-func createPullRequestWithComments(client vcsclient.VcsClient, repository utils.Repository, sourceBranch, targetBranch, title, body string, extraComments []string) error {
+func createPullRequestWithComments(client vcsclient.VcsClient, repository utils.Repository, sourceBranch, targetBranch, title, body string, extraComments []string) (string, error) {
 	created, err := client.CreatePullRequestDetailed(context.Background(),
 		repository.Params.Git.RepoOwner, repository.Params.Git.RepoName,
 		sourceBranch, targetBranch, title, body)
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, comment := range extraComments {
 		if err = client.AddPullRequestComment(context.Background(),
 			repository.Params.Git.RepoOwner, repository.Params.Git.RepoName,
 			comment, created.Number); err != nil {
-			return fmt.Errorf("failed to post overflow comment: %w", err)
+			return created.URL, fmt.Errorf("failed to post overflow comment: %w", err)
 		}
 	}
-	return nil
+	return created.URL, nil
 }
 
 func buildComponentRows(componentName, affectedVersion string, descriptorPaths []string) []formats.ComponentRow {
