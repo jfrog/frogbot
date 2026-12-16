@@ -13,9 +13,8 @@ import (
 	securitypkgupdaters "github.com/jfrog/jfrog-cli-security/remediation/sca/packageupdaters"
 	"github.com/jfrog/jfrog-cli-security/utils/formats"
 	"github.com/jfrog/jfrog-cli-security/utils/techutils"
-	"github.com/jfrog/jfrog-cli-security/utils/xsc"
 	"github.com/jfrog/jfrog-client-go/utils/log"
-	xscservices "github.com/jfrog/jfrog-client-go/xsc/services"
+	xrayservices "github.com/jfrog/jfrog-client-go/xray/services"
 
 	"github.com/jfrog/frogbot/v3/utils"
 	"github.com/jfrog/frogbot/v3/utils/outputwriter"
@@ -62,7 +61,7 @@ type AutoPrCmd struct {
 	findDescriptorPaths func(string, string, string) ([]string, techutils.Technology, bool, error)
 	runUpdater          func(string, string, string, techutils.Technology, bool, []string) error
 	createPullRequest   func(utils.Repository, string, string, string, string, []string) (string, error)
-	sendOutcome         func(utils.Repository, xscservices.AutoPrOutcome) error
+	sendOutcome         func(utils.Repository, xrayservices.AutoPrOutcome) error
 	prURL               string
 }
 
@@ -123,8 +122,8 @@ func (a *AutoPrCmd) reportOutcome(repository utils.Repository, run autoPrRun, ru
 	}
 }
 
-func buildOutcome(repository utils.Repository, run autoPrRun, prURL string, runErr error) xscservices.AutoPrOutcome {
-	outcome := xscservices.AutoPrOutcome{
+func buildOutcome(repository utils.Repository, run autoPrRun, prURL string, runErr error) xrayservices.AutoPrOutcome {
+	outcome := xrayservices.AutoPrOutcome{
 		RepoUrl:       repository.Params.Git.RepositoryCloneUrl,
 		Branch:        run.baseBranch,
 		ComponentName: run.componentName,
@@ -134,25 +133,24 @@ func buildOutcome(repository utils.Repository, run autoPrRun, prURL string, runE
 	var unsupported *errUnsupportedTechnology
 	switch {
 	case runErr == nil, prURL != "":
-		outcome.Outcome = xscservices.AutoPrOutcomePrCreated
+		outcome.Outcome = xrayservices.AutoPrOutcomePrCreated
 		outcome.PrUrl = prURL
 	case errors.As(runErr, &skipped), errors.As(runErr, &unsupported):
-		outcome.Outcome = xscservices.AutoPrOutcomeSkipped
+		outcome.Outcome = xrayservices.AutoPrOutcomeSkipped
 		outcome.Reason = runErr.Error()
 	default:
-		outcome.Outcome = xscservices.AutoPrOutcomeFailed
+		outcome.Outcome = xrayservices.AutoPrOutcomeFailed
 		outcome.Reason = runErr.Error()
 	}
 	return outcome
 }
 
-func sendOutcomeToXray(repository utils.Repository, outcome xscservices.AutoPrOutcome) error {
-	platform := repository.Params.JFrogPlatform
-	xscService, err := xsc.CreateXscServiceBackwardCompatible(platform.XrayVersion, &repository.Server, xray.WithScopedProjectKey(platform.JFrogProjectKey))
+func sendOutcomeToXray(repository utils.Repository, outcome xrayservices.AutoPrOutcome) error {
+	xrayManager, err := xray.CreateXrayServiceManager(&repository.Server, xray.WithScopedProjectKey(repository.Params.JFrogPlatform.JFrogProjectKey))
 	if err != nil {
 		return err
 	}
-	return xscService.SendAutoPrOutcome(outcome)
+	return xrayManager.ReportAutoPrOutcome(outcome)
 }
 
 func (a *AutoPrCmd) initializeGitManager(repository utils.Repository) (autoPrGitManager, error) {

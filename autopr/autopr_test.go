@@ -15,6 +15,7 @@ import (
 	"github.com/golang/mock/gomock"
 	"github.com/jfrog/froggit-go/vcsclient"
 	coreconfig "github.com/jfrog/jfrog-cli-core/v2/utils/config"
+	xrayservices "github.com/jfrog/jfrog-client-go/xray/services"
 	"github.com/jfrog/jfrog-client-go/xsc/services"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -113,9 +114,9 @@ func TestRun_HappyPathUpdatesManifestAndLockAndPreservesUntrackedFiles(t *testin
 	assert.Equal(t, "lock changed", readTestFile(t, filepath.Join(workspaceDir, "package-lock.json")))
 	assert.Equal(t, "preserve", readTestFile(t, filepath.Join(workspaceDir, "updater.tmp")))
 	assert.True(t, pullRequestCreated)
-	assert.Equal(t, []services.AutoPrOutcome{{
+	assert.Equal(t, []xrayservices.AutoPrOutcome{{
 		RepoUrl: "https://github.com/owner/repo.git", Branch: "master", ComponentName: "example", FixVersion: "1.0.1",
-		Outcome: services.AutoPrOutcomePrCreated, PrUrl: "https://github.com/owner/repo/pull/5",
+		Outcome: xrayservices.AutoPrOutcomePrCreated, PrUrl: "https://github.com/owner/repo/pull/5",
 	}}, recorder.outcomes)
 	assert.Equal(t, []string{"generate-branch", "check-remote", "check-clean", "create-branch", "commit", "push"}, gitManager.calls)
 }
@@ -155,7 +156,7 @@ func TestRun_ComponentBranches(t *testing.T) {
 			}
 			assert.NotContains(t, gitManager.calls, "create-branch")
 			require.Len(t, recorder.outcomes, 1)
-			assert.Equal(t, services.AutoPrOutcomeSkipped, recorder.outcomes[0].Outcome)
+			assert.Equal(t, xrayservices.AutoPrOutcomeSkipped, recorder.outcomes[0].Outcome)
 			assert.NotEmpty(t, recorder.outcomes[0].Reason)
 		})
 	}
@@ -178,7 +179,7 @@ func TestRun_UnsupportedTechnologyFinishesWithoutError(t *testing.T) {
 	require.NoError(t, cmd.Run(testAutoPrRepository(), nil))
 	assert.NotContains(t, gitManager.calls, "create-branch")
 	require.Len(t, recorder.outcomes, 1)
-	assert.Equal(t, services.AutoPrOutcomeSkipped, recorder.outcomes[0].Outcome)
+	assert.Equal(t, xrayservices.AutoPrOutcomeSkipped, recorder.outcomes[0].Outcome)
 }
 
 func TestInitializeGitManager_WithNilConfigProfileAndConfiguredRemote(t *testing.T) {
@@ -238,11 +239,11 @@ func testAutoPrRepository() utils.Repository {
 }
 
 type outcomeRecorder struct {
-	outcomes []services.AutoPrOutcome
+	outcomes []xrayservices.AutoPrOutcome
 	err      error
 }
 
-func (r *outcomeRecorder) send(_ utils.Repository, outcome services.AutoPrOutcome) error {
+func (r *outcomeRecorder) send(_ utils.Repository, outcome xrayservices.AutoPrOutcome) error {
 	r.outcomes = append(r.outcomes, outcome)
 	return r.err
 }
@@ -499,7 +500,7 @@ func TestRun_UpdaterFailureReportsFailedOutcome(t *testing.T) {
 
 	require.ErrorContains(t, cmd.Run(testAutoPrRepository(), nil), "npm install failed")
 	require.Len(t, recorder.outcomes, 1)
-	assert.Equal(t, services.AutoPrOutcomeFailed, recorder.outcomes[0].Outcome)
+	assert.Equal(t, xrayservices.AutoPrOutcomeFailed, recorder.outcomes[0].Outcome)
 	assert.Contains(t, recorder.outcomes[0].Reason, "npm install failed")
 	assert.Empty(t, recorder.outcomes[0].PrUrl)
 }
@@ -530,7 +531,7 @@ func TestRun_OutcomeReportFailureDoesNotFailTheRun(t *testing.T) {
 func TestBuildOutcome_PullRequestCreatedWithAFailedFollowUpIsStillCreated(t *testing.T) {
 	run := autoPrRun{componentName: "example", fixVersion: "1.0.1", baseBranch: "main"}
 	outcome := buildOutcome(testAutoPrRepository(), run, "https://github.com/owner/repo/pull/7", errors.New("failed to post overflow comment"))
-	assert.Equal(t, services.AutoPrOutcomePrCreated, outcome.Outcome)
+	assert.Equal(t, xrayservices.AutoPrOutcomePrCreated, outcome.Outcome)
 	assert.Equal(t, "https://github.com/owner/repo/pull/7", outcome.PrUrl)
 }
 
@@ -544,7 +545,7 @@ func TestSendOutcomeToXray(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var gotPath, gotQuery string
-			var got services.AutoPrOutcome
+			var got xrayservices.AutoPrOutcome
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
 				_ = json.NewDecoder(r.Body).Decode(&got)
@@ -554,11 +555,11 @@ func TestSendOutcomeToXray(t *testing.T) {
 			repository := testAutoPrRepository()
 			repository.Server = coreconfig.ServerDetails{XrayUrl: server.URL + "/xray/"}
 			repository.Params.JFrogPlatform = utils.JFrogPlatform{XrayVersion: "3.200.0", JFrogProjectKey: "proj"}
-			outcome := services.AutoPrOutcome{RepoUrl: "https://github.com/owner/repo", ComponentName: "example", FixVersion: "1.0.1", Outcome: services.AutoPrOutcomeFailed, Reason: "boom"}
+			outcome := xrayservices.AutoPrOutcome{RepoUrl: "https://github.com/owner/repo", ComponentName: "example", FixVersion: "1.0.1", Outcome: xrayservices.AutoPrOutcomeFailed, Reason: "boom"}
 
 			err := sendOutcomeToXray(repository, outcome)
 			assert.Equal(t, tc.wantErr, err != nil)
-			assert.Equal(t, "/xray/api/v1/xsc/auto_pr/outcome", gotPath)
+			assert.Equal(t, "/xray/api/v1/remediation_profiles/auto_pr/outcome", gotPath)
 			assert.Equal(t, "projectKey=proj", gotQuery)
 			assert.Equal(t, outcome, got)
 		})
