@@ -589,3 +589,46 @@ func TestCreateFrogbotDetailsReleasesRepo(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoPrDetailsSurviveSanitizeEnv(t *testing.T) {
+	SetEnvAndAssert(t, map[string]string{
+		AutoPrComponentNameEnv:   " axios ",
+		AutoPrAffectedVersionEnv: "1.14.0",
+		AutoPrFixVersionEnv:      "1.22.0",
+		AutoPrCommitHashEnv:      "abc123",
+	})
+	defer func() {
+		assert.NoError(t, SanitizeEnv())
+	}()
+	details := extractAutoPrDetailsFromEnvs()
+	assert.NoError(t, SanitizeEnv())
+	AssertSanitizedEnv(t)
+	assert.Equal(t, AutoPrDetails{ComponentName: "axios", AffectedVersion: "1.14.0", FixVersion: "1.22.0", CommitHash: "abc123"}, details)
+}
+
+func TestBuildRepositoryFromEnvAutoPrDetails(t *testing.T) {
+	SetEnvAndAssert(t, map[string]string{
+		AutoPrComponentNameEnv:   "axios",
+		AutoPrAffectedVersionEnv: "1.14.0",
+		AutoPrFixVersionEnv:      "1.22.0",
+	})
+	defer func() {
+		assert.NoError(t, SanitizeEnv())
+	}()
+	gitParams := Git{
+		GitProvider: vcsutils.GitHub,
+		RepoName:    "repoName",
+		RepoOwner:   "jfrog",
+		Branches:    []string{"master"},
+	}
+	server := &config.ServerDetails{}
+	expected := AutoPrDetails{ComponentName: "axios", AffectedVersion: "1.14.0", FixVersion: "1.22.0"}
+
+	repository, err := BuildRepositoryFromEnv("xrayVersion", "xscVersion", nil, &gitParams, server, AutoPr)
+	assert.NoError(t, err)
+	assert.Equal(t, expected, repository.AutoPr)
+
+	repository, err = BuildRepositoryFromEnv("xrayVersion", "xscVersion", nil, &gitParams, server, ScanRepository)
+	assert.NoError(t, err)
+	assert.Equal(t, AutoPrDetails{}, repository.AutoPr)
+}

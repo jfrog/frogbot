@@ -34,6 +34,12 @@ const (
 	JFrogTokenEnv          = "JF_ACCESS_TOKEN"
 	jfrogProjectEnv        = "JF_PROJECT_KEY"
 
+	// Auto-PR environment variables
+	AutoPrComponentNameEnv   = "JF_COMPONENT_NAME"
+	AutoPrAffectedVersionEnv = "JF_AFFECTED_VERSION"
+	AutoPrFixVersionEnv      = "JF_FIX_VERSION"
+	AutoPrCommitHashEnv      = "JF_COMMIT_HASH"
+
 	// Git environment variables
 	GitProvider                     = "JF_GIT_PROVIDER"
 	GitRepoOwnerEnv                 = "JF_GIT_OWNER"

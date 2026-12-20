@@ -18,13 +18,6 @@ import (
 	"github.com/jfrog/frogbot/v3/utils/outputwriter"
 )
 
-const (
-	componentNameEnv   = "JF_COMPONENT_NAME"
-	affectedVersionEnv = "JF_AFFECTED_VERSION"
-	fixVersionEnv      = "JF_FIX_VERSION"
-	commitHashEnv      = "JF_COMMIT_HASH"
-)
-
 // ErrAutoPrSkipped is returned when auto-pr cannot proceed but the situation is not fatal
 // (e.g. component not found, fix branch already exists). Callers can distinguish it from real failures.
 type ErrAutoPrSkipped struct {
@@ -74,9 +67,9 @@ type autoPrRun struct {
 
 func (a *AutoPrCmd) Run(repository utils.Repository, client vcsclient.VcsClient) error {
 	run := autoPrRun{
-		componentName:   os.Getenv(componentNameEnv),
-		affectedVersion: os.Getenv(affectedVersionEnv),
-		fixVersion:      os.Getenv(fixVersionEnv),
+		componentName:   repository.AutoPr.ComponentName,
+		affectedVersion: repository.AutoPr.AffectedVersion,
+		fixVersion:      repository.AutoPr.FixVersion,
 		baseBranch:      repository.Params.Git.Branches[0],
 	}
 	if err := validateInputs(run.componentName, run.affectedVersion, run.fixVersion); err != nil {
@@ -224,13 +217,13 @@ func (a *AutoPrCmd) applyFixAndCreatePullRequest(run autoPrRun, repository utils
 func validateInputs(componentName, affectedVersion, fixVersion string) error {
 	var missing []string
 	if componentName == "" {
-		missing = append(missing, componentNameEnv)
+		missing = append(missing, utils.AutoPrComponentNameEnv)
 	}
 	if affectedVersion == "" {
-		missing = append(missing, affectedVersionEnv)
+		missing = append(missing, utils.AutoPrAffectedVersionEnv)
 	}
 	if fixVersion == "" {
-		missing = append(missing, fixVersionEnv)
+		missing = append(missing, utils.AutoPrFixVersionEnv)
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("missing required environment variable(s): %s", strings.Join(missing, ", "))
@@ -290,7 +283,7 @@ func buildPRBody(repository utils.Repository, componentName, affectedVersion, fi
 		Technology:    tech,
 	}
 	description, extraComments := utils.GenerateFixPullRequestDetails([]formats.VulnerabilityOrViolationRow{row}, "", writer)
-	if commitHash := os.Getenv(commitHashEnv); commitHash != "" {
+	if commitHash := repository.AutoPr.CommitHash; commitHash != "" {
 		description += outputwriter.MarkdownComment(fmt.Sprintf("Scanned commit: %s", commitHash))
 	}
 	return description, extraComments
