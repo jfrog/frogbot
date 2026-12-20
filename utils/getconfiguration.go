@@ -38,6 +38,23 @@ type Repository struct {
 	Params
 	OutputWriter outputwriter.OutputWriter
 	Server       coreconfig.ServerDetails
+	AutoPr       AutoPrDetails
+}
+
+type AutoPrDetails struct {
+	ComponentName   string
+	AffectedVersion string
+	FixVersion      string
+	CommitHash      string
+}
+
+func extractAutoPrDetailsFromEnvs() AutoPrDetails {
+	return AutoPrDetails{
+		ComponentName:   getTrimmedEnv(AutoPrComponentNameEnv),
+		AffectedVersion: getTrimmedEnv(AutoPrAffectedVersionEnv),
+		FixVersion:      getTrimmedEnv(AutoPrFixVersionEnv),
+		CommitHash:      getTrimmedEnv(AutoPrCommitHashEnv),
+	}
 }
 
 func (r *Repository) setOutputWriterDetails() {
@@ -207,6 +224,10 @@ func BuildRepositoryFromEnv(xrayVersion, xscVersion string, gitClient vcsclient.
 
 	if err = repository.Params.Git.setDefaultsIfNeeded(gitParamsFromEnv, commandName); err != nil {
 		return
+	}
+
+	if commandName == AutoPr {
+		repository.AutoPr = extractAutoPrDetailsFromEnvs()
 	}
 
 	repository.setOutputWriterDetails()

@@ -73,7 +73,6 @@ func TestRun_HappyPathUpdatesManifestAndLockAndPreservesUntrackedFiles(t *testin
 		"package-lock.json": `{"packages":{}}`,
 	})
 	t.Chdir(workspaceDir)
-	setAutoPrInputs(t)
 
 	gitManager := &fakeAutoPrGitManager{
 		clean:            true,
@@ -124,7 +123,6 @@ func TestRun_ComponentBranches(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			workspaceDir := createCleanTestRepository(t, map[string]string{"package.json": "{}"})
 			t.Chdir(workspaceDir)
-			setAutoPrInputs(t)
 			gitManager := &fakeAutoPrGitManager{clean: true, fixBranchName: "fix"}
 			cmd := &AutoPrCmd{
 				newGitManager: func(utils.Repository) (autoPrGitManager, error) { return gitManager, nil },
@@ -148,7 +146,6 @@ func TestRun_ComponentBranches(t *testing.T) {
 func TestRun_UnsupportedTechnologyFinishesWithoutError(t *testing.T) {
 	workspaceDir := createCleanTestRepository(t, map[string]string{"Cargo.lock": ""})
 	t.Chdir(workspaceDir)
-	setAutoPrInputs(t)
 	gitManager := &fakeAutoPrGitManager{clean: true, fixBranchName: "fix"}
 	cmd := &AutoPrCmd{
 		newGitManager: func(utils.Repository) (autoPrGitManager, error) { return gitManager, nil },
@@ -203,18 +200,14 @@ func createCleanTestRepository(t *testing.T, files map[string]string) string {
 	return workspaceDir
 }
 
-func setAutoPrInputs(t *testing.T) {
-	t.Helper()
-	t.Setenv(componentNameEnv, "example")
-	t.Setenv(affectedVersionEnv, "1.0.0")
-	t.Setenv(fixVersionEnv, "1.0.1")
-}
-
 func testAutoPrRepository() utils.Repository {
-	return utils.Repository{Params: utils.Params{
-		ConfigProfile: &services.ConfigProfile{},
-		Git:           utils.Git{RepoOwner: "owner", RepoName: "repo", Branches: []string{"master"}},
-	}}
+	return utils.Repository{
+		AutoPr: utils.AutoPrDetails{ComponentName: "example", AffectedVersion: "1.0.0", FixVersion: "1.0.1"},
+		Params: utils.Params{
+			ConfigProfile: &services.ConfigProfile{},
+			Git:           utils.Git{RepoOwner: "owner", RepoName: "repo", Branches: []string{"master"}},
+		},
+	}
 }
 
 func readTestFile(t *testing.T, path string) string {
@@ -241,17 +234,17 @@ func TestRun_RemoteFixBranchExistsDoesNotMutateWorkspace(t *testing.T) {
 	untrackedPath := filepath.Join(workspaceDir, "local-notes.txt")
 	require.NoError(t, os.WriteFile(untrackedPath, []byte("keep me"), 0o600))
 	t.Chdir(workspaceDir)
-	t.Setenv(componentNameEnv, "example")
-	t.Setenv(affectedVersionEnv, "1.0.0")
-	t.Setenv(fixVersionEnv, "1.0.1")
 
 	cmd := &AutoPrCmd{newGitManager: func(utils.Repository) (autoPrGitManager, error) {
 		return &fakeAutoPrGitManager{branchExists: true, fixBranchName: "fix"}, nil
 	}}
-	repository := utils.Repository{Params: utils.Params{
-		ConfigProfile: &services.ConfigProfile{},
-		Git:           utils.Git{Branches: []string{"master"}},
-	}}
+	repository := utils.Repository{
+		AutoPr: utils.AutoPrDetails{ComponentName: "example", AffectedVersion: "1.0.0", FixVersion: "1.0.1"},
+		Params: utils.Params{
+			ConfigProfile: &services.ConfigProfile{},
+			Git:           utils.Git{Branches: []string{"master"}},
+		},
+	}
 
 	err = cmd.Run(repository, nil)
 	var skipped *ErrAutoPrSkipped
@@ -282,17 +275,17 @@ func TestRun_DirtyWorktreeFailsBeforeDependencyAnalysis(t *testing.T) {
 	untrackedPath := filepath.Join(workspaceDir, "local-notes.txt")
 	require.NoError(t, os.WriteFile(untrackedPath, []byte("keep me"), 0o600))
 	t.Chdir(workspaceDir)
-	t.Setenv(componentNameEnv, "example")
-	t.Setenv(affectedVersionEnv, "1.0.0")
-	t.Setenv(fixVersionEnv, "1.0.1")
 
 	cmd := &AutoPrCmd{newGitManager: func(utils.Repository) (autoPrGitManager, error) {
 		return &fakeAutoPrGitManager{clean: false, fixBranchName: "fix"}, nil
 	}}
-	repository := utils.Repository{Params: utils.Params{
-		ConfigProfile: &services.ConfigProfile{},
-		Git:           utils.Git{Branches: []string{"master"}},
-	}}
+	repository := utils.Repository{
+		AutoPr: utils.AutoPrDetails{ComponentName: "example", AffectedVersion: "1.0.0", FixVersion: "1.0.1"},
+		Params: utils.Params{
+			ConfigProfile: &services.ConfigProfile{},
+			Git:           utils.Git{Branches: []string{"master"}},
+		},
+	}
 
 	err = cmd.Run(repository, nil)
 	require.EqualError(t, err, "auto-pr requires a clean worktree; commit, stash, or remove local changes before running it")
@@ -320,15 +313,15 @@ func TestValidateInputs(t *testing.T) {
 		{
 			name:          "missing all",
 			expectError:   true,
-			errorContains: []string{componentNameEnv, affectedVersionEnv, fixVersionEnv},
+			errorContains: []string{utils.AutoPrComponentNameEnv, utils.AutoPrAffectedVersionEnv, utils.AutoPrFixVersionEnv},
 		},
 		{
 			name:            "missing fix version only",
 			componentName:   "com.example:lib",
 			affectedVersion: "1.0.0",
 			expectError:     true,
-			errorContains:   []string{fixVersionEnv},
-			errorMissing:    []string{componentNameEnv},
+			errorContains:   []string{utils.AutoPrFixVersionEnv},
+			errorMissing:    []string{utils.AutoPrComponentNameEnv},
 		},
 	}
 	for _, tc := range tests {
@@ -368,12 +361,7 @@ func TestBuildPRBody(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.commitHash != "" {
-				t.Setenv(commitHashEnv, tc.commitHash)
-			} else {
-				t.Setenv(commitHashEnv, "")
-			}
-			body, extraComments := buildPRBody(utils.Repository{}, "com.example:lib", "1.0.0", "1.0.1", techutils.Maven, []string{"pom.xml"})
+			body, extraComments := buildPRBody(utils.Repository{AutoPr: utils.AutoPrDetails{CommitHash: tc.commitHash}}, "com.example:lib", "1.0.0", "1.0.1", techutils.Maven, []string{"pom.xml"})
 			assert.Empty(t, extraComments)
 			for _, s := range tc.contains {
 				assert.Contains(t, body, s)
