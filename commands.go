@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 
 	"github.com/jfrog/froggit-go/vcsclient"
 	"github.com/jfrog/jfrog-cli-core/v2/utils/coreutils"
@@ -84,6 +85,14 @@ func Exec(command FrogbotCommand, commandName string) (err error) {
 		}()
 	}
 
+	restoreSkipChecksumEnv, err := mapSkipChecksumVerificationEnv()
+	if err != nil {
+		return
+	}
+	defer func() {
+		err = errors.Join(err, restoreSkipChecksumEnv())
+	}()
+
 	// Invoke the command interface
 	log.Info(fmt.Sprintf("Running Frogbot %q command", commandName))
 	err = command.Run(frogbotDetails.Repository, frogbotDetails.GitClient)
@@ -99,6 +108,20 @@ func Exec(command FrogbotCommand, commandName string) (err error) {
 		log.Info(fmt.Sprintf("Frogbot %q command finished successfully", commandName))
 	}
 	return err
+}
+
+func mapSkipChecksumVerificationEnv() (restore func() error, err error) {
+	skip, parseErr := strconv.ParseBool(os.Getenv(utils.FrogbotInsecureSkipChecksumVerificationEnv))
+	if parseErr != nil || !skip {
+		return func() error { return nil }, nil
+	}
+	if _, exists := os.LookupEnv(utils.JfrogCliSkipDependenciesChecksumVerificationEnv); exists {
+		return func() error { return nil }, nil
+	}
+	if err = os.Setenv(utils.JfrogCliSkipDependenciesChecksumVerificationEnv, "true"); err != nil {
+		return
+	}
+	return func() error { return os.Unsetenv(utils.JfrogCliSkipDependenciesChecksumVerificationEnv) }, nil
 }
 
 func shouldReportError(err error) bool {
