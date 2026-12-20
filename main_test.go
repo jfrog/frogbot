@@ -75,19 +75,14 @@ func TestMapSkipChecksumVerificationEnv(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(utils.FrogbotInsecureSkipChecksumVerificationEnv, tc.frogbotValue)
-			if tc.cliValueSet {
-				t.Setenv(utils.JfrogCliSkipDependenciesChecksumVerificationEnv, tc.cliValue)
-			} else {
+			t.Setenv(utils.JfrogCliSkipDependenciesChecksumVerificationEnv, tc.cliValue)
+			if !tc.cliValueSet {
 				assert.NoError(t, os.Unsetenv(utils.JfrogCliSkipDependenciesChecksumVerificationEnv))
 			}
-			restore, err := mapSkipChecksumVerificationEnv()
-			assert.NoError(t, err)
+			mapSkipChecksumVerificationEnv()
 			value, set := os.LookupEnv(utils.JfrogCliSkipDependenciesChecksumVerificationEnv)
 			assert.Equal(t, tc.expectedSet, set)
 			assert.Equal(t, tc.expectedValue, value)
-			assert.NoError(t, restore())
-			_, set = os.LookupEnv(utils.JfrogCliSkipDependenciesChecksumVerificationEnv)
-			assert.Equal(t, tc.cliValueSet, set)
 		})
 	}
 }
