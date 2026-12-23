@@ -84,7 +84,7 @@ comment_out_jfrog_replaces() {
     local tmp
     tmp=$(mktemp)
     while IFS= read -r line; do
-        if echo "$line" | grep -qE '^[[:space:]]*replace[[:space:]]+github\.com/jfrog/'; then
+        if grep -qE '^[[:space:]]*replace[[:space:]]+github\.com/jfrog/' <<< "$line"; then
             log_info "  Commenting: ${line}"
             echo "// ${line}" >> "$tmp"
         else
