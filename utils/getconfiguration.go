@@ -12,6 +12,7 @@ import (
 
 	clientutils "github.com/jfrog/jfrog-client-go/utils"
 
+	securityutils "github.com/jfrog/jfrog-cli-security/utils"
 	"github.com/jfrog/jfrog-cli-security/utils/xsc"
 	"github.com/jfrog/jfrog-client-go/xsc/services"
 
@@ -129,6 +130,7 @@ func (g *Git) setDefaultsIfNeeded(gitParamsFromEnv *Git, commandName string) (er
 }
 
 func GetFrogbotDetails(commandName string) (frogbotDetails *FrogbotDetails, err error) {
+	mapSkipChecksumVerificationEnv()
 	// Get server and git details
 	jfrogServer, err := extractJFrogCredentialsFromEnvs()
 	if err != nil {
@@ -499,6 +501,23 @@ func extractVcsProviderFromEnv() (vcsutils.VcsProvider, error) {
 		return vcsutils.AzureRepos, nil
 	}
 	return 0, fmt.Errorf("%s should be one of: '%s', '%s', '%s', '%s' or '%s'", GitProvider, GitHub, GitLab, BitbucketServer, BitbucketCloud, AzureRepos)
+}
+
+func mapSkipChecksumVerificationEnv() {
+	skip, parseErr := strconv.ParseBool(os.Getenv(FrogbotInsecureSkipChecksumVerificationEnv))
+	if parseErr != nil || !skip {
+		return
+	}
+	cliEnv := securityutils.JfrogCliSkipDependenciesChecksumVerificationEnvVariable
+	if value, exists := os.LookupEnv(cliEnv); exists {
+		log.Warn(fmt.Sprintf("%s is already set to '%s' and takes precedence for the Analyzer Manager and Xray plugin checksum verification. %s only applies to the Frogbot executable download.", cliEnv, value, FrogbotInsecureSkipChecksumVerificationEnv))
+		return
+	}
+	if err := os.Setenv(cliEnv, "true"); err != nil {
+		log.Warn(fmt.Sprintf("Failed to set %s from %s: %s", cliEnv, FrogbotInsecureSkipChecksumVerificationEnv, err.Error()))
+		return
+	}
+	log.Warn(fmt.Sprintf("%s is enabled, so %s was set to true", FrogbotInsecureSkipChecksumVerificationEnv, cliEnv))
 }
 
 func SanitizeEnv() error {

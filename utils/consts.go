@@ -34,8 +34,7 @@ const (
 	JFrogTokenEnv          = "JF_ACCESS_TOKEN"
 	jfrogProjectEnv        = "JF_PROJECT_KEY"
 
-	FrogbotInsecureSkipChecksumVerificationEnv      = "FROGBOT_INSECURE_SKIP_CHECKSUM_VERIFICATION"
-	JfrogCliSkipDependenciesChecksumVerificationEnv = "JFROG_CLI_SKIP_DEPENDENCIES_CHECKSUM_VERIFICATION"
+	FrogbotInsecureSkipChecksumVerificationEnv = "FROGBOT_INSECURE_SKIP_CHECKSUM_VERIFICATION"
 
 	// Git environment variables
 	GitProvider                     = "JF_GIT_PROVIDER"

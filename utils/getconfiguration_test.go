@@ -15,6 +15,7 @@ import (
 
 	"github.com/jfrog/froggit-go/vcsclient"
 	"github.com/jfrog/jfrog-cli-core/v2/utils/config"
+	securityutils "github.com/jfrog/jfrog-cli-security/utils"
 	"github.com/jfrog/jfrog-client-go/xsc/services"
 
 	"github.com/jfrog/froggit-go/vcsutils"
@@ -586,6 +587,37 @@ func TestCreateFrogbotDetailsReleasesRepo(t *testing.T) {
 			repository := Repository{Params: Params{ConfigProfile: testCase.profile}}
 			frogbotDetails := createFrogbotDetails("", "", repository, nil, nil)
 			assert.Equal(t, testCase.expectedRepo, frogbotDetails.ReleasesRepo)
+		})
+	}
+}
+
+func TestMapSkipChecksumVerificationEnv(t *testing.T) {
+	testCases := []struct {
+		name          string
+		frogbotValue  string
+		cliValue      string
+		cliValueSet   bool
+		expectedValue string
+		expectedSet   bool
+	}{
+		{name: "frogbot var unset", expectedSet: false},
+		{name: "frogbot var 1", frogbotValue: "1", expectedValue: "true", expectedSet: true},
+		{name: "frogbot var true", frogbotValue: "true", expectedValue: "true", expectedSet: true},
+		{name: "frogbot var false", frogbotValue: "false", expectedSet: false},
+		{name: "frogbot var invalid", frogbotValue: "yes please", expectedSet: false},
+		{name: "cli var already set is kept", frogbotValue: "1", cliValue: "false", cliValueSet: true, expectedValue: "false", expectedSet: true},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(FrogbotInsecureSkipChecksumVerificationEnv, tc.frogbotValue)
+			t.Setenv(securityutils.JfrogCliSkipDependenciesChecksumVerificationEnvVariable, tc.cliValue)
+			if !tc.cliValueSet {
+				assert.NoError(t, os.Unsetenv(securityutils.JfrogCliSkipDependenciesChecksumVerificationEnvVariable))
+			}
+			mapSkipChecksumVerificationEnv()
+			value, set := os.LookupEnv(securityutils.JfrogCliSkipDependenciesChecksumVerificationEnvVariable)
+			assert.Equal(t, tc.expectedSet, set)
+			assert.Equal(t, tc.expectedValue, value)
 		})
 	}
 }

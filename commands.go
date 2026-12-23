@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 
 	"github.com/jfrog/froggit-go/vcsclient"
 	"github.com/jfrog/jfrog-cli-core/v2/utils/coreutils"
@@ -85,8 +84,6 @@ func Exec(command FrogbotCommand, commandName string) (err error) {
 		}()
 	}
 
-	mapSkipChecksumVerificationEnv()
-
 	// Invoke the command interface
 	log.Info(fmt.Sprintf("Running Frogbot %q command", commandName))
 	err = command.Run(frogbotDetails.Repository, frogbotDetails.GitClient)
@@ -102,22 +99,6 @@ func Exec(command FrogbotCommand, commandName string) (err error) {
 		log.Info(fmt.Sprintf("Frogbot %q command finished successfully", commandName))
 	}
 	return err
-}
-
-func mapSkipChecksumVerificationEnv() {
-	skip, parseErr := strconv.ParseBool(os.Getenv(utils.FrogbotInsecureSkipChecksumVerificationEnv))
-	if parseErr != nil || !skip {
-		return
-	}
-	if _, exists := os.LookupEnv(utils.JfrogCliSkipDependenciesChecksumVerificationEnv); exists {
-		log.Warn(fmt.Sprintf("%s is set, ignoring %s", utils.JfrogCliSkipDependenciesChecksumVerificationEnv, utils.FrogbotInsecureSkipChecksumVerificationEnv))
-		return
-	}
-	if err := os.Setenv(utils.JfrogCliSkipDependenciesChecksumVerificationEnv, "true"); err != nil {
-		log.Warn(fmt.Sprintf("Failed to set %s from %s: %s", utils.JfrogCliSkipDependenciesChecksumVerificationEnv, utils.FrogbotInsecureSkipChecksumVerificationEnv, err.Error()))
-		return
-	}
-	log.Warn(fmt.Sprintf("%s is enabled. Cached dependencies are used without remote checksum verification (%s=true)", utils.FrogbotInsecureSkipChecksumVerificationEnv, utils.JfrogCliSkipDependenciesChecksumVerificationEnv))
 }
 
 func shouldReportError(err error) bool {
