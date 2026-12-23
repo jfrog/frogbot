@@ -15,7 +15,6 @@ import (
 
 	"github.com/jfrog/froggit-go/vcsclient"
 	"github.com/jfrog/jfrog-cli-core/v2/utils/config"
-	securityutils "github.com/jfrog/jfrog-cli-security/utils"
 	"github.com/jfrog/jfrog-client-go/xsc/services"
 
 	"github.com/jfrog/froggit-go/vcsutils"
@@ -610,12 +609,12 @@ func TestMapSkipChecksumVerificationEnv(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(FrogbotInsecureSkipChecksumVerificationEnv, tc.frogbotValue)
-			t.Setenv(securityutils.JfrogCliSkipDependenciesChecksumVerificationEnvVariable, tc.cliValue)
+			t.Setenv(JfrogCliSkipDependenciesChecksumVerificationEnv, tc.cliValue)
 			if !tc.cliValueSet {
-				assert.NoError(t, os.Unsetenv(securityutils.JfrogCliSkipDependenciesChecksumVerificationEnvVariable))
+				assert.NoError(t, os.Unsetenv(JfrogCliSkipDependenciesChecksumVerificationEnv))
 			}
 			mapSkipChecksumVerificationEnv()
-			value, set := os.LookupEnv(securityutils.JfrogCliSkipDependenciesChecksumVerificationEnvVariable)
+			value, set := os.LookupEnv(JfrogCliSkipDependenciesChecksumVerificationEnv)
 			assert.Equal(t, tc.expectedSet, set)
 			assert.Equal(t, tc.expectedValue, value)
 		})

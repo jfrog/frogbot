@@ -12,7 +12,6 @@ import (
 
 	clientutils "github.com/jfrog/jfrog-client-go/utils"
 
-	securityutils "github.com/jfrog/jfrog-cli-security/utils"
 	"github.com/jfrog/jfrog-cli-security/utils/xsc"
 	"github.com/jfrog/jfrog-client-go/xsc/services"
 
@@ -508,7 +507,7 @@ func mapSkipChecksumVerificationEnv() {
 	if parseErr != nil || !skip {
 		return
 	}
-	cliEnv := securityutils.JfrogCliSkipDependenciesChecksumVerificationEnvVariable
+	cliEnv := JfrogCliSkipDependenciesChecksumVerificationEnv
 	if value, exists := os.LookupEnv(cliEnv); exists {
 		log.Warn(fmt.Sprintf("%s is already set to '%s' and takes precedence for the Analyzer Manager and Xray plugin checksum verification. %s only applies to the Frogbot executable download.", cliEnv, value, FrogbotInsecureSkipChecksumVerificationEnv))
 		return
