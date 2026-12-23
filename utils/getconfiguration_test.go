@@ -589,3 +589,34 @@ func TestCreateFrogbotDetailsReleasesRepo(t *testing.T) {
 		})
 	}
 }
+
+func TestMapSkipChecksumVerificationEnv(t *testing.T) {
+	testCases := []struct {
+		name          string
+		frogbotValue  string
+		cliValue      string
+		cliValueSet   bool
+		expectedValue string
+		expectedSet   bool
+	}{
+		{name: "frogbot var unset", expectedSet: false},
+		{name: "frogbot var 1", frogbotValue: "1", expectedValue: "true", expectedSet: true},
+		{name: "frogbot var true", frogbotValue: "true", expectedValue: "true", expectedSet: true},
+		{name: "frogbot var false", frogbotValue: "false", expectedSet: false},
+		{name: "frogbot var invalid", frogbotValue: "yes please", expectedSet: false},
+		{name: "cli var already set is kept", frogbotValue: "1", cliValue: "false", cliValueSet: true, expectedValue: "false", expectedSet: true},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(FrogbotInsecureSkipChecksumVerificationEnv, tc.frogbotValue)
+			t.Setenv(JfrogCliSkipDependenciesChecksumVerificationEnv, tc.cliValue)
+			if !tc.cliValueSet {
+				assert.NoError(t, os.Unsetenv(JfrogCliSkipDependenciesChecksumVerificationEnv))
+			}
+			mapSkipChecksumVerificationEnv()
+			value, set := os.LookupEnv(JfrogCliSkipDependenciesChecksumVerificationEnv)
+			assert.Equal(t, tc.expectedSet, set)
+			assert.Equal(t, tc.expectedValue, value)
+		})
+	}
+}
