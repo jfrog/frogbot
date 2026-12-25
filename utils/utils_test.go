@@ -522,6 +522,7 @@ func TestUpdateFixVersionIfMax(t *testing.T) {
 	testCases := []testCase{
 		{fixVersionInfo: VulnerabilityDetails{SuggestedFixedVersion: "1.2.3", IsDirectDependency: true}, newFixVersion: "1.2.4", expectedOutput: "1.2.4"},
 		{fixVersionInfo: VulnerabilityDetails{SuggestedFixedVersion: "1.2.3", IsDirectDependency: true}, newFixVersion: "1.0.4", expectedOutput: "1.2.3"},
+		{fixVersionInfo: VulnerabilityDetails{VulnerabilityOrViolationRow: formats.VulnerabilityOrViolationRow{Technology: techutils.Go}, SuggestedFixedVersion: "v1.35.0"}, newFixVersion: "1.34.0", expectedOutput: "v1.35.0"},
 	}
 
 	for _, tc := range testCases {
