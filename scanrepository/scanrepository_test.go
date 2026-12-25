@@ -462,24 +462,27 @@ func TestGetMinimalFixVersion(t *testing.T) {
 	tests := []struct {
 		impactedVersionPackage string
 		fixVersions            []string
+		technology             techutils.Technology
 		expected               string
 	}{
 		{impactedVersionPackage: "1.6.2", fixVersions: []string{"1.5.3", "1.6.1", "1.6.22", "1.7.0"}, expected: "1.6.22"},
-		{impactedVersionPackage: "v1.6.2", fixVersions: []string{"1.5.3", "1.6.1", "1.6.22", "1.7.0"}, expected: "1.6.22"},
+		{impactedVersionPackage: "v1.6.2", fixVersions: []string{"1.5.3", "1.6.1", "1.6.22", "1.7.0"}, technology: techutils.Go, expected: "1.6.22"},
 		{impactedVersionPackage: "1.7.1", fixVersions: []string{"1.5.3", "1.6.1", "1.6.22", "1.7.0"}, expected: ""},
 		{impactedVersionPackage: "1.7.1", fixVersions: []string{"2.5.3"}, expected: "2.5.3"},
-		{impactedVersionPackage: "v1.7.1", fixVersions: []string{"0.5.3", "0.9.9"}, expected: ""},
-		{impactedVersionPackage: "1.32.0", fixVersions: []string{"v1.33.0"}, expected: "v1.33.0"},
-		{impactedVersionPackage: "v1.32.0", fixVersions: []string{"[v1.33.0]"}, expected: "v1.33.0"},
-		{impactedVersionPackage: "0.45.0", fixVersions: []string{"v0.40.0", "v0.46.0"}, expected: "v0.46.0"},
-		{impactedVersionPackage: "0.9.0", fixVersions: []string{"v1.0.0"}, expected: "v1.0.0"},
-		{impactedVersionPackage: "v0.45.0", fixVersions: []string{"v0.40.0"}, expected: ""},
+		{impactedVersionPackage: "v1.7.1", fixVersions: []string{"0.5.3", "0.9.9"}, technology: techutils.Go, expected: ""},
+		{impactedVersionPackage: "1.32.0", fixVersions: []string{"v1.33.0"}, technology: techutils.Go, expected: "v1.33.0"},
+		{impactedVersionPackage: "v1.32.0", fixVersions: []string{"[v1.33.0]"}, technology: techutils.Go, expected: "v1.33.0"},
+		{impactedVersionPackage: "0.45.0", fixVersions: []string{"v0.40.0", "v0.46.0"}, technology: techutils.Go, expected: "v0.46.0"},
+		{impactedVersionPackage: "0.9.0", fixVersions: []string{"v1.0.0"}, technology: techutils.Go, expected: "v1.0.0"},
+		{impactedVersionPackage: "v0.45.0", fixVersions: []string{"v0.40.0"}, technology: techutils.Go, expected: ""},
 		{impactedVersionPackage: "0.45.0", fixVersions: []string{"0.40.0", "0.46.0"}, expected: "0.46.0"},
 		{impactedVersionPackage: "2.14.0", fixVersions: []string{"[2.15.0]"}, expected: "2.15.0"},
+		{impactedVersionPackage: "1.1.0", fixVersions: []string{"v2.0.0"}, technology: techutils.Maven, expected: ""},
+		{impactedVersionPackage: "v1.1.0", fixVersions: []string{"v2.0.0"}, technology: techutils.Maven, expected: "v2.0.0"},
 	}
 	for _, test := range tests {
 		t.Run(test.expected, func(t *testing.T) {
-			expected := getMinimalFixVersion(test.impactedVersionPackage, test.fixVersions)
+			expected := getMinimalFixVersion(test.impactedVersionPackage, test.fixVersions, test.technology)
 			assert.Equal(t, test.expected, expected)
 		})
 	}

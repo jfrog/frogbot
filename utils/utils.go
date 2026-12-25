@@ -131,7 +131,12 @@ func (vd *VulnerabilityDetails) SetCves(cves []formats.CveRow) {
 
 func (vd *VulnerabilityDetails) UpdateFixVersionIfMax(fixVersion string) {
 	// Update vd.FixVersion as the maximum version if found a new version that is greater than the previous maximum version.
-	if vd.SuggestedFixedVersion == "" || version.NewVersion(vd.SuggestedFixedVersion).Compare(fixVersion) > 0 {
+	currentMax, candidate := vd.SuggestedFixedVersion, fixVersion
+	if vd.Technology == techutils.Go {
+		// Go versions carry a 'v' prefix, which is not part of the version number
+		currentMax, candidate = strings.TrimPrefix(currentMax, "v"), strings.TrimPrefix(candidate, "v")
+	}
+	if vd.SuggestedFixedVersion == "" || version.NewVersion(currentMax).Compare(candidate) > 0 {
 		vd.SuggestedFixedVersion = fixVersion
 	}
 }
