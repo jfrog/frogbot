@@ -677,7 +677,7 @@ func getMinimalFixVersion(impactedPackageVersion string, fixVersions []string) s
 	currVersionStr := strings.TrimPrefix(impactedPackageVersion, "v")
 	currVersion := version.NewVersion(currVersionStr)
 	for _, fixVersion := range fixVersions {
-		fixVersionCandidate := parseVersionChangeString(fixVersion)
+		fixVersionCandidate := strings.TrimPrefix(parseVersionChangeString(fixVersion), "v")
 		if currVersion.Compare(fixVersionCandidate) > 0 {
 			return fixVersionCandidate
 		}
