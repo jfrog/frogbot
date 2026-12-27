@@ -15,7 +15,6 @@ import (
 
 	"github.com/jfrog/froggit-go/vcsclient"
 	"github.com/jfrog/froggit-go/vcsutils"
-	"github.com/jfrog/gofrog/version"
 	"github.com/jfrog/jfrog-cli-security/policy"
 	"github.com/jfrog/jfrog-cli-security/utils/formats"
 	"github.com/jfrog/jfrog-cli-security/utils/jasutils"
@@ -673,20 +672,9 @@ func (sr *ScanRepositoryCmd) isUpdateRequired(fixedVulnerabilities []*utils.Vuln
 // getMinimalFixVersion find the minimal version that fixes the current impactedPackage;
 // fixVersions is a sorted array. The function returns the first version in the array, that is larger than impactedPackageVersion.
 func getMinimalFixVersion(impactedPackageVersion string, fixVersions []string, technology techutils.Technology) string {
-	// Go versions carry a 'v' prefix, which is not part of the version number
-	isGo := technology == techutils.Go
-	currVersionStr := impactedPackageVersion
-	if isGo {
-		currVersionStr = strings.TrimPrefix(currVersionStr, "v")
-	}
-	currVersion := version.NewVersion(currVersionStr)
 	for _, fixVersion := range fixVersions {
 		fixVersionCandidate := parseVersionChangeString(fixVersion)
-		comparedCandidate := fixVersionCandidate
-		if isGo {
-			comparedCandidate = strings.TrimPrefix(fixVersionCandidate, "v")
-		}
-		if currVersion.Compare(comparedCandidate) > 0 {
+		if utils.IsVersionGreater(fixVersionCandidate, impactedPackageVersion, technology) {
 			return fixVersionCandidate
 		}
 	}

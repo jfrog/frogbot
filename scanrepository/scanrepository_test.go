@@ -473,6 +473,7 @@ func TestGetMinimalFixVersion(t *testing.T) {
 		{impactedVersionPackage: "1.32.0", fixVersions: []string{"v1.33.0"}, technology: techutils.Go, expected: "v1.33.0"},
 		{impactedVersionPackage: "v1.32.0", fixVersions: []string{"[v1.33.0]"}, technology: techutils.Go, expected: "v1.33.0"},
 		{impactedVersionPackage: "0.45.0", fixVersions: []string{"v0.40.0", "v0.46.0"}, technology: techutils.Go, expected: "v0.46.0"},
+		{impactedVersionPackage: "1.35.0", fixVersions: []string{"v1.35.0-rc.1", "v1.36.0"}, technology: techutils.Go, expected: "v1.36.0"},
 		{impactedVersionPackage: "0.9.0", fixVersions: []string{"v1.0.0"}, technology: techutils.Go, expected: "v1.0.0"},
 		{impactedVersionPackage: "v0.45.0", fixVersions: []string{"v0.40.0"}, technology: techutils.Go, expected: ""},
 		{impactedVersionPackage: "0.45.0", fixVersions: []string{"0.40.0", "0.46.0"}, expected: "0.46.0"},

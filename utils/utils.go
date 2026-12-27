@@ -33,6 +33,7 @@ import (
 	"github.com/jfrog/jfrog-client-go/utils/io/fileutils"
 	"github.com/jfrog/jfrog-client-go/utils/log"
 	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
+	"golang.org/x/mod/semver"
 
 	"github.com/jfrog/frogbot/v3/utils/gitlabreport"
 	"github.com/jfrog/frogbot/v3/utils/issues"
@@ -129,14 +130,18 @@ func (vd *VulnerabilityDetails) SetCves(cves []formats.CveRow) {
 	}
 }
 
+// IsVersionGreater reports whether candidate is a later version than current.
+// Go versions are ordered as semver, where a pre-release is older than its release and the 'v' prefix is optional.
+func IsVersionGreater(candidate, current string, technology techutils.Technology) bool {
+	if technology == techutils.Go {
+		return semver.Compare("v"+strings.TrimPrefix(candidate, "v"), "v"+strings.TrimPrefix(current, "v")) > 0
+	}
+	return version.NewVersion(current).Compare(candidate) > 0
+}
+
 func (vd *VulnerabilityDetails) UpdateFixVersionIfMax(fixVersion string) {
 	// Update vd.FixVersion as the maximum version if found a new version that is greater than the previous maximum version.
-	currentMax, candidate := vd.SuggestedFixedVersion, fixVersion
-	if vd.Technology == techutils.Go {
-		// Go versions carry a 'v' prefix, which is not part of the version number
-		currentMax, candidate = strings.TrimPrefix(currentMax, "v"), strings.TrimPrefix(candidate, "v")
-	}
-	if vd.SuggestedFixedVersion == "" || version.NewVersion(currentMax).Compare(candidate) > 0 {
+	if vd.SuggestedFixedVersion == "" || IsVersionGreater(fixVersion, vd.SuggestedFixedVersion, vd.Technology) {
 		vd.SuggestedFixedVersion = fixVersion
 	}
 }
