@@ -87,6 +87,7 @@ class Utils {
         return '';
     }
     static setFrogbotEnv() {
+        var _a, _b, _c;
         return __awaiter(this, void 0, void 0, function* () {
             core.exportVariable('JF_GIT_PROVIDER', 'github');
             core.exportVariable('JF_GIT_OWNER', github_1.context.repo.owner);
@@ -95,6 +96,7 @@ class Utils {
                 core.exportVariable('JF_GIT_REPO', owner.substring(owner.indexOf('/') + 1));
             }
             core.exportVariable('JF_GIT_PULL_REQUEST_ID', github_1.context.issue.number);
+            core.exportVariable('JF_GIT_PULL_REQUEST_HEAD_SHA', (_c = (_b = (_a = github_1.context.payload.pull_request) === null || _a === void 0 ? void 0 : _a.head) === null || _b === void 0 ? void 0 : _b.sha) !== null && _c !== void 0 ? _c : '');
             if (!process.env.JF_GIT_TOKEN) {
                 const gitToken = process.env.GITHUB_TOKEN;
                 if (!gitToken) {
