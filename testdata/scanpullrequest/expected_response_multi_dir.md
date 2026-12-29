@@ -11,11 +11,11 @@
 
 
 ## 📗 Scan Summary
-- Frogbot scanned for vulnerabilities and found 11 issues
+- Frogbot scanned for vulnerabilities and found 12 issues
 
 | Scan Category                | Status                  | Security Issues                  |
 | --------------------- | :-----------------------------------: | ----------------------------------- |
-| **Software Composition Analysis** | ✅ Done | <details><summary><b>11 Issues Found</b></summary><img src="https://raw.githubusercontent.com/jfrog/frogbot/master/resources/v2/smallHigh.svg" alt=""/> 10 High<br><img src="https://raw.githubusercontent.com/jfrog/frogbot/master/resources/v2/smallMedium.svg" alt=""/> 1 Medium<br></details> |
+| **Software Composition Analysis** | ✅ Done | <details><summary><b>12 Issues Found</b></summary><img src="https://raw.githubusercontent.com/jfrog/frogbot/master/resources/v2/smallHigh.svg" alt=""/> 11 High<br><img src="https://raw.githubusercontent.com/jfrog/frogbot/master/resources/v2/smallMedium.svg" alt=""/> 1 Medium<br></details> |
 | **Contextual Analysis** | ✅ Done | - |
 | **Static Application Security Testing (SAST)** | ✅ Done | Not Found |
 | **Secrets** | ✅ Done | - |
@@ -26,6 +26,7 @@
 
 | Severity                | ID                  | Contextual Analysis                  | Dependency Path                  |
 | :---------------------: | :-----------------------------------: | :-----------------------------------: | ----------------------------------- |
+| ![high](https://raw.githubusercontent.com/jfrog/frogbot/master/resources/v2/applicableHighSeverity.png)<br>    High | GHSA-6jwq-xf8q-xcwh | Not Covered | <details><summary><b>1 Transitive</b></summary>brace-expansion:1.1.12<br></details> |
 | ![medium](https://raw.githubusercontent.com/jfrog/frogbot/master/resources/v2/applicableMediumSeverity.png)<br>  Medium | CVE-2026-102277 | Not Covered | <details><summary><b>1 Transitive</b></summary>brace-expansion:1.1.12<br></details> |
 | ![high (not applicable)](https://raw.githubusercontent.com/jfrog/frogbot/master/resources/v2/notApplicableHigh.png)<br>    High | CVE-2026-69152 | Not Applicable | <details><summary><b>1 Transitive</b></summary>brace-expansion:1.1.12<br></details> |
 | ![high (not applicable)](https://raw.githubusercontent.com/jfrog/frogbot/master/resources/v2/notApplicableHigh.png)<br>    High | CVE-2026-33750 | Not Applicable | <details><summary><b>1 Transitive</b></summary>brace-expansion:1.1.12<br></details> |
@@ -40,6 +41,99 @@
 
 ### 🔖 Details
 
+
+<details><summary><b>[ GHSA-6jwq-xf8q-xcwh ] brace-expansion 1.1.12</b></summary>
+
+### Vulnerability Details
+|                 |                   |
+| --------------------- | :-----------------------------------: |
+| **CVSS V3:** | - |
+| **Dependency Path:** | <details><summary><b>brace-expansion: 1.1.12 (Transitive)</b></summary><br></details> |
+
+### Summary
+
+One `expand()` call can do work far out of proportion to its input and its output, blocking the event loop for seconds to minutes. Six paths add to it, and none of `max`, `maxLength`, `maxDepth` or `maxRewrites` bounds them:
+
+1. **Nested sets are rescanned at every level.** A brace set whose body parses to a single part (`x{{a,b}}y` -> `x{a}y x{b}y`) is expanded by a recursive call on that part and then re-wrapped. Each call peels exactly one layer, so the string handed to the next level is only two characters shorter, and every level scans it in full with `balanced()` twice, once in `expand_()` and once in `parseCommaParts()`. With the default `maxDepth` of 1,000, an input of length `n` costs about `2 x 1,000 x n` character scans. When the innermost set expands to several results, the level above wraps each one and expands it again, and so does every level after that.
+2. **Sequences generate values nothing keeps.** Each sequence in a chain generates up to `max` values, however few of them the results so far leave room for, and a zero-padded value is built out to a width the input sets.
+3. **The `{a},b}` check is quadratic.** It tests what follows a non-expanding group with `/,(?!,).*\}/`, which backtracks through the rest of the line from every `,`, and it runs again on each of up to `maxRewrites` restarts. With no `}` after the commas, a single check is already quadratic.
+4. **Dropped empty results cost nothing against `max`.** `combine()` skips the empty results Bash drops so that they never count against `max`, and nothing else bounds visiting them, so it can visit every pair of two large sets while keeping almost nothing.
+5. **Short results are rebuilt at every group.** `max` and `maxLength` bound what one brace group builds, not how many groups build it. In a chain whose results are too short to ever reach `maxLength`, every group rebuilds `max` of them.
+6. **Unmatched braces are read to the end at every group.** `balanced()` only learns that a `{` has no matching `}` by reading to the end of the string. With one at the head of every group (`'{a,{b,c}'.repeat(n)`), each group's scan reads the rest of the input, so the scans add up to the square of its length.
+
+### Reproduction
+
+Measured on 5.0.12:
+
+| Path | Payload | Size | Time | Results |
+|---|---|---|---|---|
+| 1 | `'{'.repeat(32766) + 'a,b' + '}'.repeat(32766)` | 64 KB | 1.1 s | 1 |
+| 1 | `'{'.repeat(1000) + '{a,b,c}'.repeat(12) + '}'.repeat(1000)` | 2 KB | 33 s | 1,988 |
+| 2 | `'{1..99999}'.repeat(6553)` | 64 KB | 8.6 s | 610 |
+| 2 | `('{' + '0'.repeat(100) + '..99999}').repeat(595)` | 64 KB | 9.0 s | 67 |
+| 3 | `'{a}' + '}'.repeat(1000) + ',a'.repeat(3000) + '\n,}'` | 7 KB | 10 s | 1 |
+| 3 | `'{a}' + '}'.repeat(1000) + ',a'.repeat(31000) + '\n,}'` | 63 KB | **over 5 min** | 1 |
+| 3 | `'{a}' + ',a'.repeat(32766)` | 64 KB | 0.9 s | 1 |
+| 3 | `'{a}' + ',a'.repeat(131070)` | 256 KB | 14 s | 1 |
+| 4 | `'{' + ','.repeat(32000) + 'x}{' + ','.repeat(32000) + '}'` | 64 KB | 2.3 s | 32,001 |
+| 5 | `'{,a}'.repeat(13107)` | 52 KB | 11 s | 100,000 |
+| 5 | `'{,}'.repeat(21845)` | 64 KB | 14 s | 0 |
+| 6 | `'{a,{b,c}'.repeat(8192)` | 64 KB | 0.8 s | 122 |
+| 6 | `'{{a,b}'.repeat(10922)` | 64 KB | 1.5 s | 183 |
+| 6 | `'{a,{b,c}'.repeat(32768)` | 256 KB | 13 s | 30 |
+| 6 | `'{{a,b}'.repeat(43690)` | 256 KB | 24 s | 45 |
+
+The 63 KB run was stopped after 5 minutes. One pass of its check takes about 0.75 s, and it makes up to `maxRewrites` (1,000) of them, so it would have run for about 12 minutes: path 3 costs up to `maxRewrites` times the square of what follows the group. The cost of the second payload adds up with every copy of it at the top level.
+
+### Through minimatch
+
+minimatch rejects patterns over 65,536 characters, and every payload above fits under that. `minimatch.braceExpand()` passes only `max` through (as `braceExpandMax`), so it is affected the same way. Through minimatch 10.2.6 with default options, the 2 KB payload takes 34 s, and three copies of it (6 KB) take 101 s, so a pattern just under the limit would block for about 17 minutes. Path 6 needs no nesting at all: `'{a,{b,c}'` repeated up to the limit takes 1.2 to 2.5 seconds through minimatch 9, 10 and 11, depending on the machine.
+
+### Why `max`, `maxLength`, `maxDepth` and `maxRewrites` do not help
+
+The cost is in parsing and in building intermediate results, not in the size of the result:
+
+- `maxDepth` bounds the number of levels of nesting followed, not what each one costs.
+- `max` and `maxLength` bound what one brace group builds, not how many groups build it, and dropped empties never count against `max`.
+- `maxRewrites` bounds how often the `{a},b}` check runs, not what one run costs.
+- An unmatched `{` produces no result and no rewrite, so none of them counts it.
+
+Lowering them helps with some payloads and not others (see Workarounds). Nothing throws, so `try` / `catch` does not help either.
+
+### Workarounds
+
+Upgrade to 5.0.13, 3.0.10, 2.1.8 or 1.1.22. If you can't yet:
+
+- **Calling `expand()` directly:** `{ maxDepth: 10, max: 100, maxRewrites: 0 }` kept every payload of paths 1 to 5 we found under about 200 ms for 64 KB of input on 5.0.12. The padded sequences of path 2 were found after that and haven't been timed with it, but `max: 100` caps them at 100 values per group too. It also truncates patterns that nest more than 10 deep or expand to more than 100 results, and turns off Bash's `{a},b}` quirk. None of these options bounds path 6: with them, 64 KB of it still takes 0.7 to 1.4 s. Its cost grows with the square of the input, so capping the length of untrusted patterns helps: at 8 KB it takes about 100 ms. Lowering `maxDepth` alone is not enough: with `{ maxDepth: 50, max: 1000 }`, 64 KB of copies of the second payload's shape nested 50 deep still takes 11 s.
+- **Which versions take these options:** all three exist from 5.0.12, 3.0.9, 2.1.7 and 1.1.21. Earlier versions silently ignore `maxRewrites`, and versions before 5.0.11, 3.0.8, 2.1.6 and 1.1.20 ignore `maxDepth` too, so on those the only way out is upgrading. 4.x has none of them.
+- **Through minimatch or glob:** they don't pass `maxDepth` or `maxRewrites` through, so the only option that helps is `nobrace: true`, which turns brace expansion off. Set it if untrusted patterns don't need braces, and upgrade otherwise.
+
+### Impact
+
+An application passing an untrusted pattern to `expand()`, directly or through `minimatch` / `glob`, can have its event loop blocked for minutes by a single pattern under minimatch's 64 KB limit, and for tens of seconds by a pattern of a few kilobytes. For a single-threaded Node server that is a full stall, for as long as the attacker keeps sending patterns. The process recovers once the expansion completes, and nothing crashes.
+
+### Affected versions
+
+Verified affected on 1.1.21, 2.1.7, 3.0.9 and 5.0.12, with similar timings on every payload (1.x is slower still on path 5). None of it is a regression from a recent fix: the per-level rescan predates `maxDepth`, which only turned deep input from a crash into a slow return, and the other paths predate the earlier advisories too.
+
+There won't be a 4.x patch release. As with the earlier advisories on this package, 4.x users upgrade to 5.0.13, or to 3.0.10, which has the same default-export API.
+
+### Patch
+
+A step budget (`maxSteps`, default 20,000,000, exported as `EXPANSION_MAX_STEPS` on 5.x and 3.x) is shared by everything one `expand()` call does. Each character the parser scans is a step, including what the `{a},b}` check reads, and so is each result `combine()` builds and each value a sequence generates, a zero-padded one per character. Each string it starts expanding, the pattern itself or a member of a set, costs 16 more, about what setting one up takes, since a set whose results are wrapped and expanded again makes one such call per result. Past the budget, the brace set being expanded and everything after it come back literally, consistent with the existing `max` / `maxLength` / `maxDepth` / `maxRewrites` bounds, which truncate rather than throw.
+
+The result can be partly expanded rather than the input as a whole: the top-level groups before the one the budget ran out on stay expanded. `expand('{a,b}' + '{'.repeat(10000) + 'c,d' + '}'.repeat(10000))` returns `['a{{{...c,d...}}}', 'b{{{...c,d...}}}']`, and a chain of top-level groups like those of paths 2 and 5 returns a few dozen results, each carrying the rest of the chain literally. Inside a set, running out anywhere leaves the whole set literal.
+
+Three of the paths are cheaper too, not just bounded: the `{a},b}` check is one pass from the end of the string that answers exactly what the regex did, `combine()` skips the empties it drops without visiting them, and once a scan runs into unmatched `{`, they are masked in a copy of the string, so later scans stop at the group they find. Path 6 input expands in full, as before, well inside the budget.
+
+The default is about five times what the most expensive realistic input needs (nesting to the full `maxDepth`, about 4 million steps), and spending all of it took about a quarter of a second at most, on every line, so the worst case is bounded independently of input length. Input that already hits `maxLength` in every group can now run out of steps: `'{a,b}'.repeat(5000)` returns 316 truncated results instead of 800. `maxSteps: Infinity` lifts the bound for trusted input. An option that is NaN now gets its default, for all five options: every comparison against NaN is false, so it used to turn the bound off, and `{ maxDepth: NaN }` could overflow the stack again (CVE-2026-102278).
+
+The escape placeholders have a fixed length now, so what escaped input costs, whether it fits in the budget, and where `maxLength` cuts it off no longer vary from process to process.
+
+### Severity note
+
+Scored 7.5 High (`A:H`). A single pattern under minimatch's length limit blocks a Node process for many minutes, which denies service to everything else that process serves for as long as the attacker keeps sending such patterns. GHSA-q2hr-2g5m-vwhr, the earlier `{a},b}` advisory, was scored `A:L` for a 28-second stall at 128 KB of input. The stalls here last many minutes at half that size.
+<br></details>
 
 <details><summary><b>[ CVE-2026-102277 ] brace-expansion 1.1.12</b></summary>
 

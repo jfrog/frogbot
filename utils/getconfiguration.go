@@ -73,6 +73,7 @@ type Git struct {
 	RepoName                     string
 	Branches                     []string
 	PullRequestDetails           vcsclient.PullRequestInfo
+	PullRequestHeadSha           string
 	RepositoryCloneUrl           string
 	UploadSbomToVcs              *bool
 	UploadPrSecurityResultsToVcs bool
@@ -98,6 +99,7 @@ func (g *Git) setDefaultsIfNeeded(gitParamsFromEnv *Git, commandName string) (er
 	g.GitProvider = gitParamsFromEnv.GitProvider
 	g.VcsInfo = gitParamsFromEnv.VcsInfo
 	g.PullRequestDetails = gitParamsFromEnv.PullRequestDetails
+	g.PullRequestHeadSha = gitParamsFromEnv.PullRequestHeadSha
 	g.RepoName = gitParamsFromEnv.RepoName
 	g.GitlabScanResultsOutputDir = gitParamsFromEnv.GitlabScanResultsOutputDir
 	g.Workspace = gitParamsFromEnv.Workspace
@@ -449,6 +451,7 @@ func extractGitParamsFromEnvs() (*Git, error) {
 		}
 		gitEnvParams.PullRequestDetails = vcsclient.PullRequestInfo{ID: int64(convertedPrId)}
 	}
+	gitEnvParams.PullRequestHeadSha = getTrimmedEnv(GitPullRequestHeadShaEnv)
 
 	gitEnvParams.GitlabScanResultsOutputDir = getTrimmedEnv(GitlabScanResultsOutputDirEnv)
 	gitEnvParams.Workspace = getTrimmedEnv(GitWorkspaceEnv)

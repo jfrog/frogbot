@@ -99,6 +99,7 @@ func setIntegrationTestEnvs(t *testing.T, testDetails *IntegrationTestDetails) f
 		utils.GitAzureProjectEnv:      testDetails.GitProject,
 		utils.GitBitBucketUsernameEnv: testDetails.GitUsername,
 		utils.GitBaseBranchEnv:        mainBranch,
+		utils.GitHubEventNameEnv:      "",
 	})
 	return func() {
 		envRestoreFunc()

@@ -47,12 +47,15 @@ const (
 	GitTokenEnv                   = "JF_GIT_TOKEN"
 	GitBaseBranchEnv              = "JF_GIT_BASE_BRANCH"
 	GitPullRequestIDEnv           = "JF_GIT_PULL_REQUEST_ID"
+	GitPullRequestHeadShaEnv      = "JF_GIT_PULL_REQUEST_HEAD_SHA"
 	GitApiEndpointEnv             = "JF_GIT_API_ENDPOINT"
 	GitlabScanResultsOutputDirEnv = "JF_SCAN_RESULTS_OUTPUT_DIR"
 	GitWorkspaceEnv               = "JF_GIT_WORKSPACE"
 
 	// The 'GITHUB_ACTIONS' environment variable exists when the CI is GitHub Actions
 	GitHubActionsEnv = "GITHUB_ACTIONS"
+	// The 'GITHUB_EVENT_NAME' environment variable contains the name of the event that triggered the workflow
+	GitHubEventNameEnv = "GITHUB_EVENT_NAME"
 	// The 'GITHUB_WORKFLOW_REF' environment variable contains the ref path to the workflow file, e.g. owner/repo/.github/workflows/frogbot.yml@refs/heads/main
 	GitHubWorkflowRefEnv = "GITHUB_WORKFLOW_REF"
 

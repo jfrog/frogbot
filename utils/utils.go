@@ -224,13 +224,17 @@ func UploadPrSarifToGithubSecurityTab(scanResults *results.SecurityCommandResult
 	}
 
 	ctx := context.Background()
-	commit, err := client.GetLatestCommit(ctx, repo.Params.Git.RepoOwner, repo.Params.Git.RepoName, repo.Params.Git.PullRequestDetails.Source.Name)
-	if err != nil {
-		return fmt.Errorf("failed to get latest commit for PR #%d source branch: %s", prId, err.Error())
+	commitHash := repo.Params.Git.PullRequestHeadSha
+	if commitHash == "" {
+		commit, err := client.GetLatestCommit(ctx, repo.Params.Git.RepoOwner, repo.Params.Git.RepoName, repo.Params.Git.PullRequestDetails.Source.Name)
+		if err != nil {
+			return fmt.Errorf("failed to get latest commit for PR #%d source branch: %s", prId, err.Error())
+		}
+		commitHash = commit.Hash
 	}
 
 	prRef := fmt.Sprintf("refs/pull/%d/head", prId)
-	if _, err = client.UploadCodeScanningWithRef(ctx, repo.Params.Git.RepoOwner, repo.Params.Git.RepoName, prRef, commit.Hash, report); err != nil {
+	if _, err = client.UploadCodeScanningWithRef(ctx, repo.Params.Git.RepoOwner, repo.Params.Git.RepoName, prRef, commitHash, report); err != nil {
 		return fmt.Errorf("failed to upload PR security results to GitHub Code Scanning: %s", err.Error())
 	}
 

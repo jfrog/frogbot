@@ -260,6 +260,12 @@ func TestExtractGitParamsFromEnvs(t *testing.T) {
 	assert.Equal(t, "jfrog", gitParams.RepoOwner)
 	assert.Equal(t, "token123", gitParams.Token)
 	assert.Empty(t, gitParams.Workspace)
+	assert.Empty(t, gitParams.PullRequestHeadSha)
+
+	SetEnvAndAssert(t, map[string]string{GitPullRequestHeadShaEnv: " 0123456789abcdef0123456789abcdef01234567 "})
+	gitParams, err = extractGitParamsFromEnvs()
+	assert.NoError(t, err)
+	assert.Equal(t, "0123456789abcdef0123456789abcdef01234567", gitParams.PullRequestHeadSha)
 
 	SetEnvAndAssert(t, map[string]string{GitWorkspaceEnv: "my-workspace"})
 	gitParams, err = extractGitParamsFromEnvs()

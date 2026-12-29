@@ -566,6 +566,7 @@ func prepareConfigAndClient(t *testing.T, xrayVersion, xscVersion string, server
 		PullRequestDetails: gitServerParams.prDetails,
 	}
 	utils.SetEnvAndAssert(t, map[string]string{utils.GitPullRequestIDEnv: fmt.Sprintf("%d", gitServerParams.prDetails.ID)})
+	t.Setenv(utils.GitHubEventNameEnv, "")
 
 	client, err := vcsclient.NewClientBuilder(vcsutils.GitLab).ApiEndpoint(server.URL).Token("123456").Build()
 	assert.NoError(t, err)
@@ -1853,4 +1854,47 @@ func createSecurityCommandResultsForTest(targetLocation string, targetName strin
 	}
 
 	return result
+}
+
+func TestDownloadSourceAndTargetPinnedHeadSha(t *testing.T) {
+	const headSha = "0123456789abcdef0123456789abcdef01234567"
+	pullRequestDetails := vcsclient.PullRequestInfo{
+		Source: vcsclient.BranchInfo{Owner: "fork-owner", Repository: "fork-repo", Name: "fork-branch"},
+		Target: vcsclient.BranchInfo{Owner: "owner", Repository: "repo", Name: "main"},
+	}
+	testCases := []struct {
+		name          string
+		provider      vcsutils.VcsProvider
+		headSha       string
+		eventName     string
+		expectedRef   string
+		expectedError string
+	}{
+		{name: "Pinned head SHA", provider: vcsutils.GitHub, headSha: headSha, eventName: "pull_request_target", expectedRef: headSha},
+		{name: "Branch name without a pinned SHA on another event", provider: vcsutils.GitHub, eventName: "push", expectedRef: "fork-branch"},
+		{name: "Branch name without a pinned SHA on another provider", provider: vcsutils.GitLab, eventName: "pull_request_target", expectedRef: "fork-branch"},
+		{name: "pull_request_target without a pinned SHA", provider: vcsutils.GitHub, eventName: "pull_request_target", expectedError: "could not determine the head commit"},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Setenv(utils.GitHubEventNameEnv, testCase.eventName)
+			client := CreateMockVcsClient(t)
+			if testCase.expectedError == "" {
+				client.EXPECT().DownloadRepository(gomock.Any(), "fork-owner", "fork-repo", testCase.expectedRef, gomock.Any()).Return(nil)
+				client.EXPECT().DownloadRepository(gomock.Any(), "owner", "repo", "main", gomock.Any()).Return(nil)
+			}
+			repository := &utils.Repository{
+				Params: utils.Params{Git: utils.Git{GitProvider: testCase.provider, PullRequestHeadSha: testCase.headSha, PullRequestDetails: pullRequestDetails}},
+			}
+			scanDetails := utils.NewScanDetails(client, &repository.Server, &repository.Params.Git)
+
+			_, _, cleanup, err := downloadSourceAndTarget(repository, scanDetails)
+			if testCase.expectedError != "" {
+				assert.ErrorContains(t, err, testCase.expectedError)
+				return
+			}
+			assert.NoError(t, err)
+			assert.NoError(t, cleanup())
+		})
+	}
 }

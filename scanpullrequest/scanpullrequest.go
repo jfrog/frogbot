@@ -221,11 +221,18 @@ func downloadSourceAndTarget(repoConfig *utils.Repository, scanDetails *utils.Sc
 	cleanupTarget := func() error { return nil }
 	cleanup = func() error { return errors.Join(cleanupSource(), cleanupTarget()) }
 
+	sourceRef := scanDetails.PullRequestDetails.Source.Name
+	if headSha := scanDetails.Git.PullRequestHeadSha; headSha != "" {
+		sourceRef = headSha
+	} else if scanDetails.Git.GitProvider == vcsutils.GitHub && os.Getenv(utils.GitHubEventNameEnv) == "pull_request_target" {
+		err = fmt.Errorf("could not determine the head commit of the pull request. Please set the %s environment variable or update the Frogbot GitHub Action", utils.GitPullRequestHeadShaEnv)
+		return
+	}
 	log.Info("Downloading source branch code...")
 	if sourceBranchWd, cleanupSource, err = utils.DownloadRepoToTempDir(scanDetails.Client(),
 		scanDetails.PullRequestDetails.Source.Owner,
 		scanDetails.PullRequestDetails.Source.Repository,
-		scanDetails.PullRequestDetails.Source.Name,
+		sourceRef,
 	); err != nil {
 		err = fmt.Errorf("failed to download source branch code. Error: %s", err.Error())
 		return
